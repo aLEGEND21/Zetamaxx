@@ -44,17 +44,20 @@ jobs:
       - name: Compute image tag
         run: echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
 
-      # Two values are fixed into the web image when it is built: where /api is
-      # forwarded (the api container's name on the server) and Clerk's
-      # publishable key, which ships to every browser.
+      # These values are fixed into the web image when it is built: where /api is
+      # forwarded (the api container's name on the server), Clerk's publishable
+      # key, which ships to every browser, and the optional repository secret
+      # that sends browsers to Clerk through this site's own /__clerk path.
       - name: Build images
         env:
           CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          CLERK_PROXY_URL: ${{ secrets.NEXT_PUBLIC_CLERK_PROXY_URL }}
         run: |
           docker build -t "zetamaxx-api:$TAG" ./api
           docker build -t "zetamaxx-web:$TAG" \
             --build-arg API_URL=http://zetamaxx-api:8000 \
             --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$CLERK_PUBLISHABLE_KEY" \
+            --build-arg NEXT_PUBLIC_CLERK_PROXY_URL="$CLERK_PROXY_URL" \
             ./web
 
       - name: Set up SSH
