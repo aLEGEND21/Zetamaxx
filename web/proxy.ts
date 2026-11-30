@@ -34,8 +34,21 @@ const withClerk = clerkMiddleware(async (auth, request) => {
   if (under(SIGNED_IN_ONLY, pathname)) await auth.protect();
 });
 
+// Clerk rejects a forwarded request unless it names the public address of this path.
+// Clerk's helper reads that from X-Forwarded-Host and X-Forwarded-Proto, which the
+// server in front may not send, so they are set from the configured address.
+function forwardToClerk(request: NextRequest) {
+  const address = process.env.NEXT_PUBLIC_CLERK_PROXY_URL;
+  if (!address) return clerkFrontendApiProxy(request);
+  const site = new URL(address);
+  const headers = new Headers(request.headers);
+  headers.set("x-forwarded-host", site.host);
+  headers.set("x-forwarded-proto", site.protocol.replace(":", ""));
+  return clerkFrontendApiProxy(new Request(request, { headers }));
+}
+
 export default function proxy(request: NextRequest, event: NextFetchEvent) {
-  if (under(CLERK_PROXY, request.nextUrl.pathname)) return clerkFrontendApiProxy(request);
+  if (under(CLERK_PROXY, request.nextUrl.pathname)) return forwardToClerk(request);
   return withClerk(request, event);
 }
 
