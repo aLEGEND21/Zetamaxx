@@ -59,6 +59,17 @@ One-time setup:
 4. Point your nginx container at `http://zetamaxx-web:3000` over the `nginx-proxy` Docker network,
    passing the `Host` and `X-Forwarded-*` headers. The app publishes no ports of its own.
 
+Some networks (a university's, for example) block the `clerk.` subdomain, and sign-in stops
+loading there. To send Clerk's requests through the site's own address instead:
+
+1. In the Clerk dashboard, open Domains, and under "Frontend API" choose "Set proxy configuration".
+   Enter `https://<your domain>/__clerk`. The app already serves that path.
+2. In the GitHub repository, add an Actions secret named `NEXT_PUBLIC_CLERK_PROXY_URL` with the
+   same address, then push or re-run the deploy. Add it only after step 1: the next deploy after
+   the secret exists switches every browser over.
+
+Deleting the secret and deploying again switches back.
+
 To go back one release, run `bash /opt/zetamaxx/rollback.sh` on the server. A rollback leaves the
 database as it is, so migrations only ever add tables and columns.
 

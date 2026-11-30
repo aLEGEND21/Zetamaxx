@@ -8,12 +8,15 @@ FROM node:26-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Both values are fixed into the build: the /api rewrite target, and the Clerk
-# publishable key (public by design, it ships to every browser).
+# These values are fixed into the build: the /api rewrite target, the Clerk
+# publishable key (public by design, it ships to every browser), and, when set,
+# the address browsers use for Clerk in place of its clerk.* subdomain.
 ARG API_URL=http://api:8000
 ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+ARG NEXT_PUBLIC_CLERK_PROXY_URL=
 ENV API_URL=$API_URL \
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY \
+    NEXT_PUBLIC_CLERK_PROXY_URL=$NEXT_PUBLIC_CLERK_PROXY_URL \
     NEXT_TELEMETRY_DISABLED=1
 RUN test -n "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" || (echo "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY build argument is empty (in CI it comes from the repository secret of that name)" && exit 1)
 # public/ is empty for now, so git does not carry it; the run stage copies it.

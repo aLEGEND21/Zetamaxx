@@ -99,6 +99,10 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
   project handles TLS and reaches `zetamaxx-web` over the external `nginx-proxy` network. Never
   bind 80 or 443.
 - Only the `zetamaxx-api` container mounts the data volume.
+- `web/proxy.ts` forwards `/__clerk/*` to Clerk, for networks that block the `clerk.` subdomain.
+  Browsers use it only when the GitHub repository secret `NEXT_PUBLIC_CLERK_PROXY_URL` is set
+  (fixed into the web image at build time); Clerk's dashboard must name the same address first
+  (README, "Deploy"). Keep `/__clerk/(.*)` in the matcher: Clerk's scripts are served from there.
 - Secrets live in `/opt/zetamaxx/.env` on the server. The Clerk publishable key is a GitHub
   repository secret, fixed into the web image at build time. `.env.production` at the repo
   root (gitignored) is the owner's local copy of those production values; no code reads it, and

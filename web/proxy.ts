@@ -7,19 +7,25 @@
 //
 // While a feature is switched off (lib/features.ts), its pages answer 404:
 // friends and groups, and /settings, which holds only the custom-mode form.
-import { clerkMiddleware } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+//
+// Requests under /__clerk are forwarded to Clerk. Some networks block the
+// clerk.* subdomain that Clerk normally uses; when NEXT_PUBLIC_CLERK_PROXY_URL
+// is set at build time, browsers send Clerk's requests here instead (README,
+// "Deploy"). The path is always served, so Clerk can check it before the switch.
+import { clerkFrontendApiProxy, clerkMiddleware } from "@clerk/nextjs/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { CUSTOM_MODE, SOCIAL } from "@/lib/features";
 
 const SIGNED_IN_ONLY = ["/friends", "/groups"];
 const SOCIAL_PAGES = ["/friends", "/groups", "/join"];
 const CUSTOM_MODE_PAGES = ["/settings"];
+const CLERK_PROXY = ["/__clerk"];
 
 function under(paths: string[], pathname: string): boolean {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
-export default clerkMiddleware(async (auth, request) => {
+const withClerk = clerkMiddleware(async (auth, request) => {
   const { pathname } = request.nextUrl;
   if ((!SOCIAL && under(SOCIAL_PAGES, pathname)) || (!CUSTOM_MODE && under(CUSTOM_MODE_PAGES, pathname))) {
     // No route is called /404, so this renders the normal "not found" page with a 404 status.
@@ -28,7 +34,16 @@ export default clerkMiddleware(async (auth, request) => {
   if (under(SIGNED_IN_ONLY, pathname)) await auth.protect();
 });
 
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (under(CLERK_PROXY, request.nextUrl.pathname)) return clerkFrontendApiProxy(request);
+  return withClerk(request, event);
+}
+
 export const config = {
   // Skip Next.js internals, static files, and /api (FastAPI verifies tokens itself).
-  matcher: ["/((?!_next|api|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)"],
+  // Everything under /__clerk runs, including the scripts Clerk serves from there.
+  matcher: [
+    "/((?!_next|api|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/__clerk/(.*)",
+  ],
 };
