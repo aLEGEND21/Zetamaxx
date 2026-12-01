@@ -68,6 +68,19 @@ loading there. To send Clerk's requests through the site's own address instead:
    same address, then push or re-run the deploy. Add it only after step 1: the next deploy after
    the secret exists switches every browser over.
 
+3. In the nginx `server` block for the site, raise the response header buffers. Clerk's sign-in
+   callback sends more than nginx accepts by default, and nginx answers 502 ("upstream sent too
+   big header") without this:
+
+   ```nginx
+   proxy_buffer_size 32k;
+   proxy_buffers 8 32k;
+   proxy_busy_buffers_size 64k;
+   ```
+
+4. If you use your own Google OAuth credentials, add `https://<your domain>/__clerk/v1/oauth_callback`
+   to the client's authorized redirect URIs.
+
 Deleting the secret and deploying again switches back.
 
 To go back one release, run `bash /opt/zetamaxx/rollback.sh` on the server. A rollback leaves the
