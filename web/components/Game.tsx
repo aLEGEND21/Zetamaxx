@@ -14,6 +14,7 @@ import { digitsOnly, displaySeconds } from "@/lib/timer";
 import { BestBadge } from "./BestBadge";
 import { Button } from "./Button";
 import { FinalScore, ResultsDetails, ResultsMode } from "./Results";
+import { ShareButton } from "./ShareButton";
 
 type SaveState = SaveOutcome | { state: "saving" } | { state: "local" } | { state: "empty" };
 
@@ -371,6 +372,14 @@ export function Game() {
                     <Button variant="primary" autoFocus onClick={() => void start()} aria-keyshortcuts="Enter" data-testid="play-again">
                       Play again <EnterIcon />
                     </Button>
+                    {/* Nothing to share when the game was not attempted. */}
+                    {view.save.state !== "empty" && (
+                      <ShareButton
+                        score={view.score}
+                        settings={view.settings}
+                        isPr={view.save.state === "saved" && view.save.result.is_pb}
+                      />
+                    )}
                     {CUSTOM_MODE && (
                       // With no start screen, the mode for the next game is chosen here.
                       <div className="flex rounded-lg border border-border bg-surface p-0.5 text-sm" role="group" aria-label="Mode for the next game">

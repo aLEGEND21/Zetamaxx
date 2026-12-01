@@ -99,9 +99,48 @@
   animation: correct-flash 90ms var(--ease) both;
 }
 
+/* The Share button: it dips while pressed, its label eases in when it
+   changes, and the tick draws itself. */
+.press {
+  transition-property: color, background-color, border-color, transform;
+}
+
+.press:active {
+  transform: scale(0.96);
+}
+
+@keyframes label-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.label-in {
+  animation: label-in 160ms var(--ease) both;
+}
+
+@keyframes tick-draw {
+  from {
+    stroke-dashoffset: 14;
+  }
+}
+
+/* 14 is the length of the tick's path. */
+.tick-draw {
+  stroke-dasharray: 14;
+  animation: tick-draw 160ms var(--ease) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fade-in,
-  .correct-flash {
+  .correct-flash,
+  .label-in,
+  .tick-draw {
     animation: none;
+  }
+
+  .press:active {
+    transform: none;
   }
 }
