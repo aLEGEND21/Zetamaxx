@@ -42,7 +42,7 @@ function withHash(path: string, hash: string | null): string {
 }
 
 function Charts({ username, hash }: { username: string; hash: string | null }) {
-  const [range, setRange] = useState<ProgressRange>("7d");
+  const [range, setRange] = useState<ProgressRange>("games");
   const series = useQuery({
     queryKey: ["series", username, hash, range],
     queryFn: () => api<Series>(withHash(`/users/${username}/series?range=${range}`, hash)),
@@ -59,7 +59,7 @@ function Charts({ username, hash }: { username: string; hash: string | null }) {
         title="Progress"
         aside={
           <div className="flex flex-wrap items-center gap-3">
-            <ProgressLegend perGame={range === "7d"} />
+            <ProgressLegend perGame={range === "games"} />
             <Segmented label="Range" value={range} options={PROGRESS_RANGES} onChange={setRange} />
           </div>
         }
@@ -69,7 +69,7 @@ function Charts({ username, hash }: { username: string; hash: string | null }) {
         ) : series.isError ? (
           <ErrorNote>{errorMessage(series.error)}</ErrorNote>
         ) : series.data.points.length === 0 ? (
-          <EmptyState>No games in this period</EmptyState>
+          <EmptyState>{range === "games" ? "No games yet" : "No games in this period"}</EmptyState>
         ) : (
           <div className={series.isPlaceholderData ? "opacity-60 transition-opacity" : "transition-opacity"}>
             <ProgressChart series={series.data} />

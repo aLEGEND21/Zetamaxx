@@ -48,23 +48,28 @@ async def user_stats(
 @router.get("/{username}/series")
 async def user_series(
     username: str,
-    range: Literal["7d", "30d", "90d", "1y"] = "7d",
+    range: Literal["games", "30d", "90d"] = "games",
     settings_hash: str | None = None,
     session: AsyncSession = Depends(get_session),
 ):
-    """Progress over the last N days. The 7-day range has one point per game, at
-    the time it was played; longer ranges have one point per day."""
+    """The profile's progress chart. "games" is the last 25 games, one point
+    each; the other ranges cover the last N days with one point per day."""
     target = await get_target(session, username)
     today = today_in(target.timezone)
-    since = today - timedelta(days=stats.RANGE_DAYS[range] - 1)
     filters = stats.game_filters(target.id, settings_hash)
-    per_game = range == "7d"
-    points = await (stats.game_series if per_game else stats.daily_series)(session, filters, since)
+    if range == "games":
+        points = await stats.game_series(session, filters, stats.SERIES_GAMES)
+        # The stored local time starts with the local date.
+        since = points[0]["at"][:10] if points else today.isoformat()
+    else:
+        since_date = today - timedelta(days=stats.RANGE_DAYS[range] - 1)
+        points = await stats.daily_series(session, filters, since_date)
+        since = since_date.isoformat()
     return {
         "range": range,
-        "from": since.isoformat(),
+        "from": since,
         "to": today.isoformat(),
-        "per": "game" if per_game else "day",
+        "per": "game" if range == "games" else "day",
         "points": points,
     }
 

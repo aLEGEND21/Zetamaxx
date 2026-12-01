@@ -1,21 +1,22 @@
 "use client";
 
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { dayNumber, fromDayNumber, timeOfDayFraction } from "@/lib/dates";
+import { dayNumber, fromDayNumber } from "@/lib/dates";
 import { formatLocalDate, formatLocalDateTime } from "@/lib/format";
-import type { Series } from "@/lib/types";
+import { roundTicks } from "@/lib/ticks";
+import type { GamePoint, Series } from "@/lib/types";
 import { AXIS_LINE, AXIS_TICK, LINE_WIDTH, TOOLTIP_BOX } from "./theme";
 
+// The API decides how many games the first range holds (SERIES_GAMES in api/app/services/stats.py).
 export const PROGRESS_RANGES = [
-  { value: "7d", label: "7 days" },
+  { value: "games", label: "25 games" },
   { value: "30d", label: "30 days" },
   { value: "90d", label: "90 days" },
-  { value: "1y", label: "1 year" },
 ] as const;
 
-/** One plotted point: a single game (7-day view) or a whole day (longer views). */
+/** One plotted point: a single game (the games view) or a whole day (the day views). */
 type Row = {
-  /** Position on the time axis, in days since 1970 (fractional for a game: the time it was played). */
+  /** Position along the axis: the game's place in the sequence, or the day in days since 1970. */
   x: number;
   when: string;
   value: number;
@@ -26,8 +27,8 @@ type Row = {
 
 function toRows(series: Series): Row[] {
   if (series.per === "game") {
-    return series.points.map((game) => ({
-      x: dayNumber(game.at.slice(0, 10)) + timeOfDayFraction(game.at),
+    return series.points.map((game, index) => ({
+      x: index,
       when: formatLocalDateTime(game.at),
       value: game.score,
       valueLabel: "score",
@@ -42,6 +43,20 @@ function toRows(series: Series): Row[] {
     rolling_avg: day.rolling_avg,
     note: `${day.games} ${day.games === 1 ? "game" : "games"} · day average ${day.avg.toFixed(1)}`,
   }));
+}
+
+/** The games view's days: each is a run of neighbouring games played on one date. */
+type DayRun = { date: string; first: number; last: number };
+
+function dayRuns(games: GamePoint[]): DayRun[] {
+  const runs: DayRun[] = [];
+  games.forEach((game, index) => {
+    const date = game.at.slice(0, 10);
+    const run = runs.at(-1);
+    if (run?.date === date) run.last = index;
+    else runs.push({ date, first: index, last: index });
+  });
+  return runs;
 }
 
 function ProgressTooltip({ active, payload }: { active?: boolean; payload?: readonly { payload: Row }[] }) {
@@ -77,53 +92,72 @@ export function ProgressLegend({ perGame }: { perGame: boolean }) {
 }
 
 /**
- * Scores over time with the 7-game rolling average, on a real time axis.
- * The 7-day view plots every game at the moment it was played, so games sit
- * closer together or further apart as they actually were; longer views plot
- * each day's best.
+ * Scores with the 7-game rolling average.
+ *
+ * The games view gives every game the same width, in the order played, so a
+ * sitting of five games reads as five points however close together they were.
+ * Each day is labelled under its own games, with a faint line where the date
+ * changes. The day views plot each day's best on a real time axis.
  */
 export function ProgressChart({ series }: { series: Series }) {
   const rows = toRows(series);
   const perGame = series.per === "game";
-  const from = dayNumber(series.from);
-  // A game played today sits somewhere inside today, so that view runs to the end of the day.
-  const to = dayNumber(series.to) + (perGame ? 1 : 0);
-  // In that view each day is a column: its label sits under the middle of the day, with a faint line at each midnight.
-  const days = perGame ? Array.from({ length: to - from }, (_, i) => from + i) : [];
-  const dayTicks = perGame ? days.map((day) => day + 0.5) : undefined;
-  const showDots = rows.length <= (perGame ? 150 : 45);
+  const runs = series.per === "game" ? dayRuns(series.points) : [];
+  const dateAt = new Map(runs.map((run) => [(run.first + run.last) / 2, run.date]));
+  const yTicks = roundTicks(
+    Math.min(...rows.map((row) => Math.min(row.value, row.rolling_avg))),
+    Math.max(...rows.map((row) => Math.max(row.value, row.rolling_avg))),
+  );
 
   return (
     <div
       className="h-64 w-full"
       role="img"
-      aria-label={`${perGame ? "Score of every game" : "Daily best score"} from ${series.from} to ${series.to}`}
+      aria-label={
+        perGame
+          ? `Score of each of the last ${rows.length} games, from ${series.from} to ${series.to}`
+          : `Daily best score from ${series.from} to ${series.to}`
+      }
     >
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
-          <XAxis
-            dataKey="x"
-            type="number"
-            domain={[from, Math.max(to, from + 1)]}
-            ticks={dayTicks}
-            tickFormatter={(day) => formatLocalDate(fromDayNumber(Math.floor(Number(day))))}
-            tick={AXIS_TICK}
-            tickLine={false}
-            axisLine={AXIS_LINE}
-            tickCount={6}
-            minTickGap={32}
-          />
+          {perGame ? (
+            <XAxis
+              dataKey="x"
+              type="number"
+              // Half a game of room at each end, so the first and last points sit clear of the edges.
+              domain={[-0.5, rows.length - 0.5]}
+              ticks={[...dateAt.keys()]}
+              tickFormatter={(at) => formatLocalDate(dateAt.get(Number(at)) ?? "")}
+              tick={AXIS_TICK}
+              tickLine={false}
+              axisLine={AXIS_LINE}
+              minTickGap={16}
+            />
+          ) : (
+            <XAxis
+              dataKey="x"
+              type="number"
+              domain={[dayNumber(series.from), dayNumber(series.to)]}
+              tickFormatter={(day) => formatLocalDate(fromDayNumber(Number(day)))}
+              tick={AXIS_TICK}
+              tickLine={false}
+              axisLine={AXIS_LINE}
+              tickCount={6}
+              minTickGap={32}
+            />
+          )}
           <YAxis
-            domain={["auto", "auto"]}
-            allowDecimals={false}
+            domain={[yTicks[0], yTicks[yTicks.length - 1]]}
+            ticks={yTicks}
             tick={{ ...AXIS_TICK, fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={false}
             width={48}
           />
-          {days.slice(1).map((midnight) => (
-            <ReferenceLine key={midnight} x={midnight} stroke="var(--border)" strokeOpacity={0.6} />
+          {runs.slice(1).map((run) => (
+            <ReferenceLine key={run.first} x={run.first - 0.5} stroke="var(--border)" strokeOpacity={0.6} />
           ))}
           <Tooltip content={<ProgressTooltip />} cursor={{ stroke: "var(--muted)", strokeWidth: 1 }} />
           <Line
@@ -138,7 +172,7 @@ export function ProgressChart({ series }: { series: Series }) {
             dataKey="value"
             stroke="var(--accent)"
             strokeWidth={LINE_WIDTH}
-            dot={showDots ? { r: 2.5, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 1 } : false}
+            dot={rows.length <= 45 ? { r: 2.5, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 1 } : false}
             activeDot={{ r: 4, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
             isAnimationActive={false}
           />
