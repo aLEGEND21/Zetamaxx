@@ -107,13 +107,16 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
 - Each game stores the player's local date, hour and offset at the moment it finished. Per-day stats
   group by that stored `local_date`; no timezone math at read time. "Today" for a streak is today in
   the profile owner's timezone.
+- A player's timezone is never chosen by hand: `TimezoneSync` (`web/components/Providers.tsx`) sends
+  the browser's zone on first sign-in and again whenever it differs from the stored one. Only games
+  saved afterwards use the new zone.
 - Backend tests run with `TZ=Asia/Tokyo` to catch mistakes here.
 - Frontend: never pass a `YYYY-MM-DD` string to `new Date()` (it shifts a day in US timezones). Use
   the day-number helpers in `web/lib/dates.ts`.
 
 **Who can see what** (`api/app/services/visibility.py`): everyone, signed in or not, sees every
 player's stats and games. A player's full name is shown to signed-in viewers only; a guest gets the
-username (`UserBrief.of(user, named=False)`). The timezone picker shows on your own profile only.
+username (`UserBrief.of(user, named=False)`).
 
 **Database:**
 - SQLite with one writer: uvicorn always runs with exactly one worker, in dev and in Docker.
@@ -155,8 +158,8 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
 - The middleware file is `web/proxy.ts`. It redirects signed-out visitors away from `/friends` and
   `/groups`. Do not move that check into a layout: it breaks Next's development validation.
   There is no settings page: game settings are a window opened from the header
-  (`components/SettingsDialog.tsx`), the timezone picker is on the player's own profile, and
-  account details are in Clerk's "Manage account" window under the avatar.
+  (`components/SettingsDialog.tsx`), and account details are in Clerk's "Manage account" window
+  under the avatar.
 - Cache Components is on. A route with a dynamic URL part is a server `page.tsx` that wraps a client
   view in `<Suspense>`; the view reads the parameter with `useParams()`.
 - After adding or removing a route, run `npx next typegen` in `web/` if `tsc` complains about

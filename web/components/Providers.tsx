@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { claimPendingGame, onLateEvent, retryQueuedFinishes } from "@/lib/pending";
@@ -10,20 +10,37 @@ import { ToastProvider, useToast } from "./Toasts";
 
 const FALLBACK_TIMEZONE = "America/New_York";
 
-/** On first sign-in, tell the server which timezone this browser is in. */
+/** Keeps the player's timezone on the server the same as this browser's: set on first sign-in,
+ *  and updated when the browser's zone changes (a move, a trip). There is no picker. Only games
+ *  saved from then on use the new zone; a saved game keeps the local date it was given. */
 function TimezoneSync() {
   const { me } = useMe();
-  const needsTimezone = me !== undefined && !me.timezone_set;
+  const queryClient = useQueryClient();
+  // Who the zone was last sent for and what it was, so one the server refuses is not sent again
+  // with every render. Per player: someone else can sign in on this tab without a reload.
+  const sent = useRef<string | null>(null);
+  const userId = me?.id;
+  const stored = me?.timezone;
+  const isSet = me?.timezone_set;
 
   useEffect(() => {
-    if (!needsTimezone) return;
+    if (stored === undefined) return; // not signed in, or not loaded yet
     const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const attempt = `${userId} ${browserZone}`;
+    if ((isSet && browserZone === stored) || sent.current === attempt) return;
+    sent.current = attempt;
     const send = (timezone: string) => api<Me>("/me", { method: "PATCH", body: { timezone } });
-    send(browserZone).catch((error) => {
-      // A browser reporting a zone the server does not know must not leave the user unset.
-      if (error instanceof ApiError && error.status === 422) return send(FALLBACK_TIMEZONE);
-    }).catch(() => {});
-  }, [needsTimezone]);
+    send(browserZone)
+      .catch((error) => {
+        // A zone the server does not know: a new player must still get one; anyone else keeps theirs.
+        if (error instanceof ApiError && error.status === 422 && !isSet) return send(FALLBACK_TIMEZONE);
+      })
+      .then((updated) => {
+        // Unless someone else has signed in meanwhile: the answer is about the player it was sent for.
+        if (updated && queryClient.getQueryData<Me>(["me"])?.id === updated.id) queryClient.setQueryData(["me"], updated);
+      })
+      .catch(() => {});
+  }, [userId, stored, isSet, queryClient]);
 
   return null;
 }
