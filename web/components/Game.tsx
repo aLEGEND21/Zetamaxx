@@ -6,10 +6,10 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { GameEngine, type SolvedProblem } from "@/lib/engine";
 import { onLateEvent, submitFinish, type SaveOutcome } from "@/lib/pending";
-import { CUSTOM_MODE } from "@/lib/features";
-import { activeSettings, readPrefs, savePrefs, usePrefs } from "@/lib/prefs";
+import { readSettings, useSettings } from "@/lib/prefs";
 import { prefetchTicket, requestTicket, takeReadyTicket, type Ticket } from "@/lib/session";
-import type { GameSettings } from "@/lib/settings";
+import { isStandard, sameSettings, type GameSettings } from "@/lib/settings";
+import { useSettingsOpen } from "@/lib/settingsDialog";
 import { digitsOnly, displaySeconds } from "@/lib/timer";
 import { BestBadge } from "./BestBadge";
 import { Button } from "./Button";
@@ -112,17 +112,22 @@ function SaveStatus({ save }: { save: SaveState }) {
 }
 
 export function Game() {
-  const prefs = usePrefs();
-  const settings = activeSettings(prefs);
+  const settings = useSettings();
+  const settingsOpen = useSettingsOpen();
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>(() => startingView(settings));
   const engineRef = useRef<GameEngine | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const restartRef = useRef<HTMLButtonElement>(null);
+  const playAgainRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef(0);
   const endTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Each start gets a number, so a ticket that arrives after a restart (or after leaving the page) is ignored.
   const attemptRef = useRef(0);
+  // Whether the results are up. A ref, because the settings window can open before the render that shows them.
+  const finishedRef = useRef(false);
+  // Set while the settings window is open: whether it cut a game short, and the settings in use before it.
+  const beforeSettingsRef = useRef<{ playing: boolean; settings: GameSettings } | null>(null);
 
   function stopClock() {
     cancelAnimationFrame(frameRef.current);
@@ -139,6 +144,7 @@ export function Game() {
     if (engineRef.current !== engine) return;
     stopClock();
     engineRef.current = null;
+    finishedRef.current = true;
     // A game nobody answered (the page was left open) is treated as abandoned: nothing is sent or saved.
     const unanswered = engine.solved.length === 0;
     setView((v) => ({
@@ -150,7 +156,7 @@ export function Game() {
       save: unanswered ? { state: "empty" } : ticket.startId ? { state: "saving" } : { state: "local" },
     }));
     if (ticket.startId && !unanswered) void save(ticket.startId, engine.solved);
-    prefetchTicket(settings);
+    prefetchTicket(readSettings()); // read directly, as in `start`
   }
 
   function play(ticket: Ticket): View {
@@ -186,9 +192,10 @@ export function Game() {
     const attempt = ++attemptRef.current;
     stopClock();
     engineRef.current = null; // a game in progress is simply dropped, never saved
+    finishedRef.current = false;
 
     // Read the stored choice directly: on first load the rendered value can still be the default.
-    const next = activeSettings(readPrefs());
+    const next = readSettings();
     const ready = takeReadyTicket(next);
     const nextView = ready ? play(ready) : startingView(next);
     if (inputRef.current) {
@@ -224,6 +231,7 @@ export function Game() {
   }
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (settingsOpen) return; // Escape and Enter belong to the settings window
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const restart = event.key === "Escape";
     const playAgain = event.key === "Enter" && view.phase === "finished" && !isOtherControl(event.target);
@@ -233,13 +241,43 @@ export function Game() {
     }
   });
 
-  const startOnLoad = useEffectEvent(() => void start());
+  const startOnLoad = useEffectEvent(() => {
+    // The settings window can already be open (it stays open across pages): closing it starts the game.
+    if (!settingsOpen) void start();
+  });
 
-  const leavePage = useEffectEvent(() => {
-    attemptRef.current++; // a ticket still on its way must not start a game on a page that is gone
+  /** Stops the game in progress without saving it: on leaving the page, or when the settings window opens. */
+  const dropGame = useEffectEvent(() => {
+    attemptRef.current++; // a ticket still on its way must not start a game now
     stopClock();
     engineRef.current = null;
   });
+
+  // A game cannot go on behind the settings window, so opening it drops the one in progress
+  // (like a restart, it leaves no trace). Closing it starts a new game if one was dropped or
+  // the settings changed; from the results with nothing changed, the results stay.
+  const settingsOpened = useEffectEvent(() => {
+    const playing = !finishedRef.current;
+    if (playing) dropGame();
+    beforeSettingsRef.current = { playing, settings: readSettings() };
+  });
+  const settingsClosed = useEffectEvent(() => {
+    const before = beforeSettingsRef.current;
+    beforeSettingsRef.current = null;
+    // Not from inside this effect: `start` may need to render at once, which React refuses here.
+    if (!before) return;
+    if (before.playing || !sameSettings(before.settings, readSettings())) {
+      queueMicrotask(() => void start());
+    } else {
+      // The results stay. The browser hands focus back to the settings button; return it to
+      // "Play again", so Enter still plays again.
+      queueMicrotask(() => playAgainRef.current?.focus());
+    }
+  });
+  useEffect(() => {
+    if (settingsOpen) settingsOpened();
+    else settingsClosed();
+  }, [settingsOpen]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => onKeyDown(event);
@@ -279,7 +317,7 @@ export function Game() {
         answer: () => (engineRef.current ? String(engineRef.current.current.answer) : null),
       };
     }
-    return () => leavePage();
+    return () => dropGame();
   }, []);
 
   const active = view.phase !== "finished";
@@ -287,8 +325,15 @@ export function Game() {
   return (
     <div className="relative mx-auto flex w-full max-w-content flex-1 flex-col px-4">
       <div className="nums flex justify-between pt-4 text-sm text-muted">
-        <span aria-live="polite" data-testid="score">
-          Score {view.score}
+        <span className="flex gap-2">
+          <span aria-live="polite" data-testid="score">
+            Score {view.score}
+          </span>
+          {/* Which kind of game this is: always there, before, during and after it. Before a game
+              starts it follows the saved settings. Outside the live region, so it is not read out
+              with every point. */}
+          <span aria-hidden="true">·</span>
+          <span data-testid="mode">{isStandard(view.phase === "starting" ? settings : view.settings) ? "Ranked" : "Custom"}</span>
         </span>
         <span aria-label="Seconds left" data-testid="timer">
           {view.seconds}
@@ -369,7 +414,7 @@ export function Game() {
                 status={<SaveStatus save={view.save} />}
                 actions={
                   <>
-                    <Button variant="primary" autoFocus onClick={() => void start()} aria-keyshortcuts="Enter" data-testid="play-again">
+                    <Button ref={playAgainRef} variant="primary" autoFocus onClick={() => void start()} aria-keyshortcuts="Enter" data-testid="play-again">
                       Play again <EnterIcon />
                     </Button>
                     {/* Nothing to share when the game was not attempted. */}
@@ -379,24 +424,6 @@ export function Game() {
                         settings={view.settings}
                         isPr={view.save.state === "saved" && view.save.result.is_pb}
                       />
-                    )}
-                    {CUSTOM_MODE && (
-                      // With no start screen, the mode for the next game is chosen here.
-                      <div className="flex rounded-lg border border-border bg-surface p-0.5 text-sm" role="group" aria-label="Mode for the next game">
-                        {(["standard", "custom"] as const).map((mode) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            aria-pressed={prefs.mode === mode}
-                            onClick={() => savePrefs({ ...prefs, mode })}
-                            className={`rounded-md px-3 py-1 capitalize transition-colors duration-150 ${
-                              prefs.mode === mode ? "bg-text text-surface" : "text-muted hover:text-text"
-                            }`}
-                          >
-                            {mode}
-                          </button>
-                        ))}
-                      </div>
                     )}
                   </>
                 }

@@ -66,11 +66,41 @@ export function validateSettings(s: GameSettings): string | null {
   return null;
 }
 
-/** Short human summary, e.g. "60s · + × ÷ · (10–999)+(1–50) · (3–25)×(11–19)". */
-export function describeSettings(s: GameSettings): string {
-  if (isStandard(s)) return "Standard · 120s";
-  const parts = [`${s.duration}s`, OPS.filter((op) => s.ops[op]).map((op) => OP_SYMBOLS[op]).join(" ")];
-  if (s.ops.add || s.ops.sub) parts.push(`(${s.add.a[0]}–${s.add.a[1]}) + (${s.add.b[0]}–${s.add.b[1]})`);
-  if (s.ops.mul || s.ops.div) parts.push(`(${s.mul.a[0]}–${s.mul.a[1]}) × (${s.mul.b[0]}–${s.mul.b[1]})`);
-  return parts.join(" · ");
+/** Settings rebuilt from data that cannot be trusted (what a browser stored): exactly the
+ *  fields the server accepts, which refuses anything extra, or null if any is missing or invalid. */
+export function parseSettings(value: unknown): GameSettings | null {
+  const pair = (range: unknown): Range | null => (Array.isArray(range) && range.length === 2 ? [range[0], range[1]] : null);
+  try {
+    const v = value as GameSettings;
+    const ranges = [pair(v.add.a), pair(v.add.b), pair(v.mul.a), pair(v.mul.b)];
+    if (ranges.some((range) => range === null) || OPS.some((op) => typeof v.ops[op] !== "boolean")) return null;
+    const [addA, addB, mulA, mulB] = ranges as Range[];
+    const settings: GameSettings = {
+      duration: v.duration,
+      ops: { add: v.ops.add, sub: v.ops.sub, mul: v.ops.mul, div: v.ops.div },
+      add: { a: addA, b: addB },
+      mul: { a: mulA, b: mulB },
+    };
+    return validateSettings(settings) === null ? settings : null;
+  } catch {
+    return null; // not an object, or a part of it is missing
+  }
+}
+
+/** A game's settings for display: its length, then one row per pair of operations that share
+ *  ranges, with the signs of the ones switched on, e.g. { signs: "+ −", a: "2–100", b: "2–100" }.
+ *  A pair with both operations off has no row. */
+export function settingsSummary(s: GameSettings): { seconds: number; rows: { signs: string; a: string; b: string }[] } {
+  const pairs = [
+    { ops: ["add", "sub"], ranges: s.add },
+    { ops: ["mul", "div"], ranges: s.mul },
+  ] as const;
+  const rows = pairs
+    .filter((pair) => pair.ops.some((op) => s.ops[op]))
+    .map((pair) => ({
+      signs: pair.ops.filter((op) => s.ops[op]).map((op) => OP_SYMBOLS[op]).join(" "),
+      a: pair.ranges.a.join("–"),
+      b: pair.ranges.b.join("–"),
+    }));
+  return { seconds: s.duration, rows };
 }

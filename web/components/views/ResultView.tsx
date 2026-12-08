@@ -35,7 +35,7 @@ export function ResultView() {
   const username = game.data?.user.username;
   // The PB is public, so it can mark this game even for viewers who are not the player.
   const stats = useQuery({
-    queryKey: ["stats", username, null],
+    queryKey: ["stats", username],
     queryFn: () => api<Stats>(`/users/${username}/stats`),
     enabled: !!username && !!game.data?.is_ranked,
   });

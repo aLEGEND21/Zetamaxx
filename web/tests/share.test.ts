@@ -17,10 +17,10 @@ describe("shareText", () => {
     );
   });
 
-  it("names custom mode and its duration", () => {
+  it("says a custom game was one, without its settings", () => {
     const custom = { ...cloneSettings(STANDARD), duration: 60 as const };
     expect(shareText({ score: 20, settings: custom }, SITE)).toBe(
-      `I scored 20 in 60 seconds of mental math on Zetamaxx (custom mode). Can you beat it?\n${SITE}`,
+      `I scored 20 in a custom game of mental math on Zetamaxx. Can you beat it?\n${SITE}`,
     );
   });
 });

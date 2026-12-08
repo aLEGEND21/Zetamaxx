@@ -1,5 +1,5 @@
 /** Sized and placed so the crown stands on the text's baseline and reaches the top of its capitals. */
-function CrownIcon() {
+export function CrownIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0.7 16 16" fill="currentColor" aria-hidden="true">
       <path d="M1.9 4.6a.6.6 0 0 1 .98-.46L5.4 6.2l2.1-3.3a.6.6 0 0 1 1 0l2.1 3.3 2.52-2.06a.6.6 0 0 1 .98.56l-1.1 6.3a.6.6 0 0 1-.6.5H3.6a.6.6 0 0 1-.6-.5L1.9 4.7Z" />

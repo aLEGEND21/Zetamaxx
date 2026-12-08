@@ -6,7 +6,7 @@
 // API call is verified by FastAPI (api/app/auth.py).
 //
 // While a feature is switched off (lib/features.ts), its pages answer 404:
-// friends and groups, and /settings, which holds only the custom-mode form.
+// friends and groups.
 //
 // Requests under /__clerk are forwarded to Clerk. Some networks block the
 // clerk.* subdomain that Clerk normally uses; when NEXT_PUBLIC_CLERK_PROXY_URL
@@ -14,11 +14,10 @@
 // "Deploy"). The path is always served, so Clerk can check it before the switch.
 import { clerkFrontendApiProxy, clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
-import { CUSTOM_MODE, SOCIAL } from "@/lib/features";
+import { SOCIAL } from "@/lib/features";
 
 const SIGNED_IN_ONLY = ["/friends", "/groups"];
 const SOCIAL_PAGES = ["/friends", "/groups", "/join"];
-const CUSTOM_MODE_PAGES = ["/settings"];
 const CLERK_PROXY = ["/__clerk"];
 
 function under(paths: string[], pathname: string): boolean {
@@ -27,7 +26,7 @@ function under(paths: string[], pathname: string): boolean {
 
 const withClerk = clerkMiddleware(async (auth, request) => {
   const { pathname } = request.nextUrl;
-  if ((!SOCIAL && under(SOCIAL_PAGES, pathname)) || (!CUSTOM_MODE && under(CUSTOM_MODE_PAGES, pathname))) {
+  if (!SOCIAL && under(SOCIAL_PAGES, pathname)) {
     // No route is called /404, so this renders the normal "not found" page with a 404 status.
     return NextResponse.rewrite(new URL("/404", request.url));
   }

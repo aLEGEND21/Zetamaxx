@@ -90,12 +90,25 @@ async def test_pb_is_only_reported_when_beaten(client, make_user, clock):
     assert (await play(client, clock, alice, count=11)).json()["is_pb"] is True
 
 
-async def test_custom_games_have_their_own_pb(client, make_user, clock):
+async def test_custom_games_have_no_record(client, make_user, clock):
     alice = await make_user("alice")
-    await play(client, clock, alice, count=30)
-    custom = (await play(client, clock, alice, count=5, settings=CUSTOM)).json()
-    assert custom["is_pb"] is True and custom["game"]["is_ranked"] is False
-    assert custom["game"]["duration_s"] == 30
+    await play(client, clock, alice, count=10)
+    # A custom score above the ranked record is still not a record.
+    custom = (await play(client, clock, alice, count=14, settings=CUSTOM)).json()
+    assert custom["game"]["is_ranked"] is False and custom["game"]["duration_s"] == 30
+    assert custom["is_pb"] is False and custom["previous_best"] is None
+    # Not even against an earlier game with the same custom settings.
+    again = (await play(client, clock, alice, count=15, settings=CUSTOM)).json()
+    assert again["is_pb"] is False and again["previous_best"] is None
+    # And a custom score never becomes the record that ranked games are measured against.
+    ranked = (await play(client, clock, alice, count=12)).json()
+    assert ranked["is_pb"] is True and ranked["previous_best"] == 10
+
+    # A first ranked game after only custom ones is a first record.
+    bob = await make_user("bob")
+    await play(client, clock, bob, count=14, settings=CUSTOM)
+    first = (await play(client, clock, bob, count=5)).json()
+    assert first["is_pb"] is True and first["previous_best"] is None
 
 
 async def test_client_sent_score_is_ignored(client, make_user, clock):
@@ -312,6 +325,28 @@ async def test_guest_game_is_held_then_claimed(client, make_user, clock):
     assert await count(Game) == 1
 
 
+async def test_claimed_games_follow_the_ranked_only_record(client, make_user, clock):
+    carol = await make_user("carol")
+    await play(client, clock, carol, count=10)
+
+    async def guest_game(count, settings=None):
+        started = await start(client, None, settings)
+        clock.shift(timedelta(seconds=started["settings"]["duration"]))
+        held = await finish(client, started, solved(started["seed"], started["settings"], count))
+        assert held.status_code == 200 and held.json()["saved"] is False
+        claim = await client.post("/api/games/claim", json={"start_id": started["start_id"]}, headers=auth(carol))
+        assert claim.status_code == 200, claim.text
+        return claim.json()
+
+    # A custom game played as a guest, above the ranked record: saved, but not a record.
+    custom = await guest_game(14, CUSTOM)
+    assert custom["game"]["is_ranked"] is False
+    assert custom["is_pb"] is False and custom["previous_best"] is None
+    # A ranked one is measured against the ranked record, not the custom score.
+    ranked = await guest_game(12)
+    assert ranked["is_pb"] is True and ranked["previous_best"] == 10
+
+
 async def test_guest_game_obeys_the_same_validation(client, clock):
     late = await play(client, clock, None, late_s=31)
     assert late.status_code == 422 and late.json()["error"]["code"] == "too_late"
@@ -432,13 +467,13 @@ async def test_history_sort_rejects_bad_input(client, make_user):
 async def test_history_filters(client, make_user):
     alice = await make_user("alice")
     await add_game(alice, 30, utc(2026, 6, 1, 12))
-    custom = await add_game(alice, 5, utc(2026, 6, 2, 12), settings=CUSTOM)
+    await add_game(alice, 5, utc(2026, 6, 2, 12), settings=CUSTOM)
     by_name = await client.get("/api/games", params={"user": "ALICE", "ranked": "true"}, headers=auth(alice))
     assert [g["score"] for g in by_name.json()["items"]] == [30]
     unranked = await client.get("/api/games", params={"ranked": "false"}, headers=auth(alice))
     assert [g["score"] for g in unranked.json()["items"]] == [5]
-    by_hash = await client.get("/api/games", params={"settings_hash": custom.settings_hash}, headers=auth(alice))
-    assert [g["id"] for g in by_hash.json()["items"]] == [custom.id]
+    everything = await client.get("/api/games", headers=auth(alice))
+    assert [(g["score"], g["is_ranked"]) for g in everything.json()["items"]] == [(5, False), (30, True)]
 
 
 async def test_history_and_detail_are_open_but_guests_do_not_get_the_full_name(client, make_user):

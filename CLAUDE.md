@@ -61,6 +61,24 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
   15 minutes after the game started.
 - No network calls during play.
 
+**Ranked and custom games:**
+- A game is ranked exactly when its settings equal `STANDARD` (the server decides, `games.is_ranked`);
+  any other settings make a custom game. There is no separate mode switch: the settings window
+  (gear button in the header, guests included) says whether the chosen settings are ranked, and the
+  choice is kept in `localStorage` (`web/lib/prefs.ts`). What is read back is rebuilt by
+  `parseSettings` into exactly the server's shape, because the server refuses unknown keys.
+- Settings hold ranges for addition and multiplication only. Subtraction and division are those
+  problems in reverse and reuse their ranges.
+- Profile: the record, ranked game count, recent average, improvement and progress chart are ranked
+  only. The streak, last played, activity heatmap and match history count every game. Sorting the
+  history by score lists ranked games only. Custom games have no record: `is_pb` is always false
+  for them, and the share text gives only the score and says it was a custom game.
+- In the match history and on a result, a custom game is labelled just "Custom"; its length and
+  ranges are in a tooltip on that word (`components/CustomLabel.tsx`: hover, or a tap on a phone).
+- The game's top bar always says "Ranked" or "Custom" next to the score: before, during and after a game.
+- Opening the settings window drops a game in progress (no trace, like a restart); closing it starts
+  a new game if one was dropped or the settings changed.
+
 **Time and dates:**
 - Timestamps are UTC, stored through the `UTCDateTime` type, always timezone-aware. Never call
   `.astimezone()` on a naive datetime, and never use `date.today()` or the server's date.
@@ -114,9 +132,9 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
   version differs from older ones (`web/AGENTS.md`).
 - The middleware file is `web/proxy.ts`. It redirects signed-out visitors away from `/friends` and
   `/groups`. Do not move that check into a layout: it breaks Next's development validation.
-  `/settings` holds only the custom-mode form: public (guests can use it), and 404 while
-  `CUSTOM_MODE` is off. There is no general settings page: the timezone picker is on the player's
-  own profile, and account details are in Clerk's "Manage account" window under the avatar.
+  There is no settings page: game settings are a window opened from the header
+  (`components/SettingsDialog.tsx`), the timezone picker is on the player's own profile, and
+  account details are in Clerk's "Manage account" window under the avatar.
 - Cache Components is on. A route with a dynamic URL part is a server `page.tsx` that wraps a client
   view in `<Suspense>`; the view reads the parameter with `useParams()`.
 - After adding or removing a route, run `npx next typegen` in `web/` if `tsc` complains about
@@ -142,10 +160,10 @@ Enter on the results plays again.
 
 ## Scope
 
-- **Switched off in the UI:** `web/lib/features.ts` has `SOCIAL` (friends, groups, invite links) and
-  `CUSTOM_MODE` (custom games), both currently `false`. The code and the API for them are intact;
-  the flags hide the nav links, controls and pages (which return 404). Keep new UI for these
-  features behind the same flags.
+- **Switched off in the UI:** `web/lib/features.ts` has `SOCIAL` (friends, groups, invite links),
+  currently `false`. The code and the API for it are intact; the flag hides the nav links, controls
+  and pages (which return 404). Keep new UI for it behind the same flag. `CUSTOM_MODE` (custom
+  games) is `true`; switched off, it hides the settings button and every game is the standard one.
 - Ask before adding a feature. Prefer simple, readable code; no state library beyond TanStack Query.
 - Left out on purpose: real-time races, a daily challenge, a weak-spot drill mode, a global
   leaderboard, Clerk webhooks, dark mode, native mobile apps.

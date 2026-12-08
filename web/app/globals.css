@@ -40,6 +40,14 @@
     font-family: var(--font-sans);
   }
 
+  /* The ring's colour is set on everything up front. Otherwise a control with a colour
+     transition fades its ring in from the text colour, and it shows dark for a moment. */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--accent);
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

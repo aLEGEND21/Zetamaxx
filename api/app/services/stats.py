@@ -1,7 +1,9 @@
 """Personal stats, computed in SQL.
 
-Everything is for ranked games unless a `settings_hash` is given. Anything
-per-day groups by the stored `local_date`, so no timezone math happens here;
+Each function takes the filters that pick the games it counts: `ranked_games`
+for scores (records, averages, the progress chart), `all_games` for whether and
+when someone played (activity, streak, last played), where custom games count
+too. Anything per-day groups by the stored `local_date`, so no timezone math happens here;
 the only timezone-dependent input is "today" for the streak and date ranges,
 which the caller derives from the profile owner's timezone.
 """
@@ -22,9 +24,13 @@ RANGE_DAYS = {"30d": 30, "90d": 90, "1y": 365, "all": None}
 SERIES_GAMES = 25
 
 
-def game_filters(user_id: str, settings_hash: str | None = None) -> list:
-    which = Game.settings_hash == settings_hash if settings_hash else Game.is_ranked.is_(True)
-    return [Game.user_id == user_id, which]
+def all_games(user_id: str) -> list:
+    return [Game.user_id == user_id]
+
+
+def ranked_games(user_id: str) -> list:
+    """Standard games only. A custom game's score depends on its settings, so it is never compared."""
+    return [Game.user_id == user_id, Game.is_ranked.is_(True)]
 
 
 def date_range(end: date, days: int) -> list[date]:
@@ -163,41 +169,3 @@ async def activity(session: AsyncSession, filters: list, today: date) -> list[di
     )
     counts = dict((await session.execute(query)).all())
     return [{"date": day.isoformat(), "games": counts.get(day.isoformat(), 0)} for day in days]
-
-
-async def custom_configs(session: AsyncSession, user_id: str) -> list[dict]:
-    """The user's custom (unranked) configurations, most recently played first."""
-    last = func.max(Game.finished_at)
-    query = (
-        select(
-            Game.settings_hash,
-            func.count(),
-            func.max(Game.score),
-            func.avg(Game.score),
-            func.max(Game.local_date),
-        )
-        .where(Game.user_id == user_id, Game.is_ranked.is_(False))
-        .group_by(Game.settings_hash)
-        .order_by(last.desc())
-    )
-    rows = (await session.execute(query)).all()
-    if not rows:
-        return []
-    # One representative settings object per hash (identical by definition).
-    settings_query = (
-        select(Game.settings_hash, Game.settings)
-        .where(Game.user_id == user_id, Game.is_ranked.is_(False))
-        .group_by(Game.settings_hash)
-    )
-    settings_by_hash = dict((await session.execute(settings_query)).all())
-    return [
-        {
-            "settings_hash": settings_hash,
-            "settings": settings_by_hash[settings_hash],
-            "games": games,
-            "best": best,
-            "avg": round(float(avg), 2),
-            "last_played": last_date,
-        }
-        for settings_hash, games, best, avg, last_date in rows
-    ]

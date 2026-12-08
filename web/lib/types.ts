@@ -29,12 +29,15 @@ export type Page<T> = { items: T[]; next_cursor: string | null };
 /** The `sort` parameter of `/games`. Games with the same score come newest first. */
 export type GameSort = "newest" | "oldest" | "score_desc" | "score_asc";
 
-/** Open to everyone. A signed-out viewer gets `user.display_name` as null. */
+/** Open to everyone. A signed-out viewer gets `user.display_name` as null.
+ *  The scores (`pb`, `games`, `recent_avg`, `improvement`) are for ranked games only;
+ *  `total_games`, `streak` and `last_played` count custom games as well. */
 export type Stats = {
   user: UserBrief;
   is_self: boolean;
   pb: number | null;
   games: number;
+  total_games: number;
   recent_avg: number | null;
   improvement: number | null;
   streak: number;
@@ -54,14 +57,6 @@ export type Series = { range: ProgressRange; from: string; to: string } & (
   | { per: "day"; points: SeriesPoint[] }
 );
 export type Activity = { days: { date: string; games: number }[]; total: number };
-export type ConfigSummary = {
-  settings_hash: string;
-  settings: GameSettings;
-  games: number;
-  best: number;
-  avg: number;
-  last_played: string;
-};
 
 export type Role = "owner" | "admin" | "member";
 export type GroupSummary = { id: string; name: string; description: string | null; my_role: Role; member_count: number };

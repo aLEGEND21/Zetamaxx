@@ -28,7 +28,7 @@ export function ProfileSkeleton() {
             </div>
           ))}
         </div>
-        <Card title="Progress" aside={<Skeleton className="h-8 w-56" />}>
+        <Card title="Ranked progress" aside={<Skeleton className="h-8 w-56" />}>
           <Skeleton className="h-64" />
         </Card>
         <Card title="Activity">

@@ -77,11 +77,12 @@ async def _discard(session: AsyncSession, start: GameStart) -> None:
 async def _save_game(
     session: AsyncSession, start: GameStart, user: User, result: Validated, finished_at: datetime
 ) -> FinishOut:
-    previous_best = (
-        await session.execute(
-            select(func.max(Game.score)).where(Game.user_id == user.id, Game.settings_hash == start.settings_hash)
-        )
-    ).scalar()
+    # Only ranked games have a record: custom scores depend on their settings, so they do not compare.
+    previous_best = None
+    if start.is_ranked:
+        previous_best = (
+            await session.execute(select(func.max(Game.score)).where(Game.user_id == user.id, Game.is_ranked.is_(True)))
+        ).scalar()
     game = Game(
         user_id=user.id,
         start_id=start.id,
@@ -114,7 +115,7 @@ async def _save_game(
         saved=True,
         score=game.score,
         game=GameDetail.of(game),
-        is_pb=game.score > (previous_best or 0),
+        is_pb=start.is_ranked and game.score > (previous_best or 0),
         previous_best=previous_best,
     )
 
@@ -242,7 +243,6 @@ def to_page(games: list[Game], limit: int, sort: GameSort = "newest", named: boo
 async def list_games(
     user: str | None = Query(None, description="username; defaults to the signed-in user"),
     ranked: bool | None = None,
-    settings_hash: str | None = None,
     sort: GameSort = "newest",
     cursor: str | None = None,
     limit: int = Query(PAGE_SIZE, ge=1, le=100),
@@ -261,8 +261,6 @@ async def list_games(
     query = select(Game).where(Game.user_id == target.id)
     if ranked is not None:
         query = query.where(Game.is_ranked.is_(ranked))
-    if settings_hash is not None:
-        query = query.where(Game.settings_hash == settings_hash)
     games = (await session.execute(page_query(query, cursor, limit, sort))).scalars().all()
     return to_page(list(games), limit, sort, sees_names(viewer))
 

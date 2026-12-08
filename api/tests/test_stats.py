@@ -16,8 +16,8 @@ CUSTOM = {
 }
 
 
-async def get_stats(client, user, viewer=None, **params):
-    r = await client.get(f"/api/users/{user.username}/stats", params=params, headers=auth(viewer or user))
+async def get_stats(client, user, viewer=None):
+    r = await client.get(f"/api/users/{user.username}/stats", headers=auth(viewer or user))
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -26,7 +26,7 @@ async def test_empty_profile(client, make_user, clock):
     alice = await make_user("alice")
     body = await get_stats(client, alice)
     assert body["is_self"] is True
-    assert body["pb"] is None and body["games"] == 0 and body["recent_avg"] is None
+    assert body["pb"] is None and body["games"] == 0 and body["total_games"] == 0 and body["recent_avg"] is None
     assert body["improvement"] is None and body["streak"] == 0 and body["last_played"] is None
 
     series = await client.get("/api/users/alice/series", headers=auth(alice))
@@ -41,29 +41,57 @@ async def test_pb_recent_average_and_count(client, make_user, clock):
     scores = [50, 10, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40]
     for i, score in enumerate(scores):
         await add_game(alice, score, utc(2026, 6, 1, 15) + timedelta(hours=i))
-    # Custom games never touch ranked stats.
+    # Custom games never touch the scores: only how many games there are and when the last one was.
     await add_game(alice, 99, utc(2026, 6, 2, 15), settings=CUSTOM)
 
     body = await get_stats(client, alice)
-    assert body["pb"] == 50 and body["games"] == 12
+    assert body["pb"] == 50 and body["games"] == 12 and body["total_games"] == 13
     assert body["recent_avg"] == 31.0
-    assert body["last_played"] == "2026-06-01T22:00:00"  # 02:00 UTC next day is 22:00 EDT
+    assert body["last_played"] == "2026-06-02T11:00:00"  # the custom game, 15:00 UTC in EDT
 
 
-async def test_settings_hash_filter_switches_to_that_config(client, make_user, clock):
+async def test_custom_games_count_for_activity_and_streak_but_not_for_scores(client, make_user, clock):
+    alice = await make_user("alice", timezone="UTC")
+    await add_game(alice, 40, utc(2026, 6, 13, 12))  # ranked, two days ago
+    await add_game(alice, 90, utc(2026, 6, 14, 12), settings=CUSTOM)
+    await add_game(alice, 95, utc(2026, 6, 15, 9), settings=CUSTOM)  # today
+
+    body = await get_stats(client, alice)
+    assert (body["pb"], body["games"], body["recent_avg"]) == (40, 1, 40.0)
+    assert (body["total_games"], body["streak"]) == (3, 3)  # the two custom days keep the streak going
+
+    series = (await client.get("/api/users/alice/series", headers=auth(alice))).json()
+    assert [p["score"] for p in series["points"]] == [40]
+    activity = (await client.get("/api/users/alice/activity", headers=auth(alice))).json()
+    assert activity["total"] == 3
+    assert [d["games"] for d in activity["days"][-3:]] == [1, 1, 1]
+
+
+async def test_profile_with_only_custom_games(client, make_user, clock):
+    alice = await make_user("alice", timezone="UTC")
+    await add_game(alice, 90, utc(2026, 6, 14, 12), settings=CUSTOM)
+    await add_game(alice, 95, utc(2026, 6, 15, 9), settings=CUSTOM)
+
+    body = await get_stats(client, alice)
+    assert (body["pb"], body["games"], body["recent_avg"], body["improvement"]) == (None, 0, None, None)
+    assert (body["total_games"], body["streak"], body["last_played"]) == (2, 2, "2026-06-15T09:00:00")
+    for span in ("games", "30d", "90d"):
+        series = await client.get("/api/users/alice/series", params={"range": span}, headers=auth(alice))
+        assert series.json()["points"] == []
+
+
+async def test_improvement_ignores_custom_games(client, make_user, clock):
     alice = await make_user("alice")
-    await add_game(alice, 40, utc(2026, 6, 1, 15))
-    first = await add_game(alice, 12, utc(2026, 6, 2, 15), settings=CUSTOM)
-    await add_game(alice, 18, utc(2026, 6, 3, 15), settings=CUSTOM)
-
-    body = await get_stats(client, alice, settings_hash=first.settings_hash)
-    assert body["pb"] == 18 and body["games"] == 2 and body["recent_avg"] == 15.0
-
-    configs = (await client.get("/api/users/alice/configs", headers=auth(alice))).json()["configs"]
-    assert len(configs) == 1
-    assert configs[0]["settings"] == CUSTOM and configs[0]["settings_hash"] == first.settings_hash
-    assert (configs[0]["games"], configs[0]["best"], configs[0]["avg"]) == (2, 18, 15.0)
-    assert configs[0]["last_played"] == "2026-06-03"
+    now = utc(2026, 6, 15, 16)  # the frozen clock
+    # The same ranked games as the test below (20 then, 24 now), with custom games on both sides.
+    for i, score in enumerate([18, 20, 22]):
+        await add_game(alice, score, now - timedelta(days=40) + timedelta(minutes=i))
+    await add_game(alice, 99, now - timedelta(days=39), settings=CUSTOM)
+    for i in range(2):
+        await add_game(alice, 30, now - timedelta(days=2) + timedelta(minutes=i))
+    await add_game(alice, 99, now - timedelta(days=1), settings=CUSTOM)
+    body = await get_stats(client, alice)
+    assert (body["recent_avg"], body["improvement"]) == (24.0, 4.0)
 
 
 async def test_improvement_compares_with_30_days_ago(client, make_user, clock):
@@ -252,6 +280,6 @@ async def test_everyone_sees_a_profile_and_guests_do_not_get_the_full_name(clien
         seen = (await client.get("/api/users/alice/stats", headers=headers)).json()
         assert seen["user"] == {"username": "alice", "display_name": name, "avatar_url": "https://img.example/a.png"}
         assert seen["is_self"] is False and seen["pb"] == 42 and seen["games"] == 1 and "visible" not in seen
-        for path in ("series", "activity", "configs"):
+        for path in ("series", "activity"):
             assert (await client.get(f"/api/users/alice/{path}", headers=headers)).status_code == 200
     assert (await client.get("/api/users/nobody/stats")).status_code == 404

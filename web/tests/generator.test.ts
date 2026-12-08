@@ -3,7 +3,16 @@ import { describe, expect, it } from "vitest";
 import fixture from "../../shared/fixtures/problems.json";
 import { answerOf, displayProblem, drawInt, generateSequence } from "@/lib/generator";
 import { mulberry32 } from "@/lib/prng";
-import { STANDARD, isStandard, validateSettings, type GameSettings, type Op } from "@/lib/settings";
+import {
+  STANDARD,
+  cloneSettings,
+  isStandard,
+  parseSettings,
+  settingsSummary,
+  validateSettings,
+  type GameSettings,
+  type Op,
+} from "@/lib/settings";
 
 type Row = [Op, number, number, number, string];
 const configs = fixture.configs as unknown as Record<string, GameSettings>;
@@ -59,6 +68,47 @@ describe("settings", () => {
     expect(isStandard(STANDARD)).toBe(true);
     expect(isStandard({ ...STANDARD, duration: 60 })).toBe(false);
     expect(validateSettings(STANDARD)).toBeNull();
+  });
+
+  it("rebuilds stored settings into exactly the shape the server accepts, or refuses them", () => {
+    // What was saved comes back as it was, key order aside.
+    const custom = { ...cloneSettings(STANDARD), duration: 60, ops: { add: false, sub: true, mul: true, div: false } };
+    expect(parseSettings(JSON.parse(JSON.stringify(custom)))).toEqual(custom);
+    // Extra keys are dropped: the server refuses a request that has any.
+    const extra = { ...cloneSettings(STANDARD), mode: "custom", ops: { ...STANDARD.ops, pow: false }, add: { ...STANDARD.add, c: [1, 2] } };
+    expect(parseSettings(extra)).toEqual(STANDARD);
+    // Anything missing, of the wrong type or out of range is refused whole.
+    const broken: unknown[] = [
+      null,
+      "settings",
+      [],
+      {},
+      { ...STANDARD, ops: { add: true, sub: true, mul: true } },
+      { ...STANDARD, ops: { ...STANDARD.ops, div: 1 } },
+      { ...STANDARD, ops: { ...STANDARD.ops, div: "false" } },
+      { ...STANDARD, add: { a: [2, 100, 7], b: [2, 100] } },
+      { ...STANDARD, add: { a: [2], b: [2, 100] } },
+      { ...STANDARD, add: { a: ["2", "100"], b: [2, 100] } },
+      { ...STANDARD, mul: { a: [12, 2], b: [2, 100] } },
+      { ...STANDARD, duration: 45 },
+      { ...STANDARD, duration: "120" },
+      { ...STANDARD, ops: { add: false, sub: false, mul: false, div: false } },
+    ];
+    for (const value of broken) expect(parseSettings(value), JSON.stringify(value)).toBeNull();
+  });
+
+  it("summarises a game's settings: its length, and a row per pair of operations in use", () => {
+    expect(settingsSummary(STANDARD)).toEqual({
+      seconds: 120,
+      rows: [
+        { signs: "+ −", a: "2–100", b: "2–100" },
+        { signs: "× ÷", a: "2–12", b: "2–100" },
+      ],
+    });
+    const custom = { ...cloneSettings(STANDARD), duration: 60, ops: { add: false, sub: true, mul: false, div: false } };
+    custom.add.a = [10, 99];
+    // Subtraction alone still uses the addition ranges; the multiplication pair is off, so it has no row.
+    expect(settingsSummary(custom)).toEqual({ seconds: 60, rows: [{ signs: "−", a: "10–99", b: "2–100" }] });
   });
 
   it("rejects invalid configs", () => {

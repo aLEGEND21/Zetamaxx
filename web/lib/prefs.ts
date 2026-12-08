@@ -1,47 +1,46 @@
 "use client";
 
-// Which settings the next game uses. Kept in localStorage so guests have them
-// too; the server validates whatever is sent to /api/games/start.
+// The settings the next game uses. Kept in localStorage so guests have them
+// too; the server validates whatever is sent to /api/games/start, and a game
+// is ranked exactly when its settings are the standard ones.
 
 import { useSyncExternalStore } from "react";
 import { CUSTOM_MODE } from "./features";
-import { STANDARD, cloneSettings, validateSettings, type GameSettings } from "./settings";
+import { STANDARD, cloneSettings, parseSettings, type GameSettings } from "./settings";
 
-export type Prefs = { mode: "standard" | "custom"; custom: GameSettings };
-
-const KEY = "zetamaxx.prefs";
-const CHANGED = "zetamaxx:prefs";
-
-export const DEFAULT_CUSTOM: GameSettings = { ...cloneSettings(STANDARD), duration: 60 };
-const DEFAULT_PREFS: Prefs = { mode: "standard", custom: DEFAULT_CUSTOM };
+const KEY = "zetamaxx.settings";
+const CHANGED = "zetamaxx:settings";
 
 let cachedRaw: string | null | undefined;
-let cachedPrefs: Prefs = DEFAULT_PREFS;
+let cachedSettings: GameSettings = STANDARD;
+// The choice, when the browser would not store it: it then lasts until the page is reloaded.
+let unstored: GameSettings | null = null;
 
-function parse(raw: string | null): Prefs {
-  if (!raw) return DEFAULT_PREFS;
+function parse(raw: string | null): GameSettings {
+  if (!raw) return STANDARD;
   try {
-    const value = JSON.parse(raw) as Prefs;
-    if (validateSettings(value.custom) !== null) return DEFAULT_PREFS;
-    return { mode: value.mode === "custom" ? "custom" : "standard", custom: value.custom };
+    return parseSettings(JSON.parse(raw)) ?? STANDARD;
   } catch {
-    return DEFAULT_PREFS;
+    return STANDARD; // not JSON
   }
 }
 
-/** The stored choice, read straight from this browser (not for use during server rendering). */
-export function readPrefs(): Prefs {
+/** The stored settings, read straight from this browser (not for use during server rendering). */
+export function readSettings(): GameSettings {
+  // While custom games are switched off, settings saved earlier in this browser are ignored.
+  if (!CUSTOM_MODE) return STANDARD;
+  if (unstored) return unstored;
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(KEY);
   } catch {
-    // Storage blocked: use defaults.
+    // Storage blocked: use the standard settings.
   }
   if (raw !== cachedRaw) {
     cachedRaw = raw;
-    cachedPrefs = parse(raw);
+    cachedSettings = parse(raw);
   }
-  return cachedPrefs;
+  return cachedSettings;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -53,20 +52,16 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-export function usePrefs(): Prefs {
-  return useSyncExternalStore(subscribe, readPrefs, () => DEFAULT_PREFS);
+export function useSettings(): GameSettings {
+  return useSyncExternalStore(subscribe, readSettings, () => STANDARD);
 }
 
-export function savePrefs(prefs: Prefs): void {
+export function saveSettings(settings: GameSettings): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(prefs));
+    localStorage.setItem(KEY, JSON.stringify(settings));
+    unstored = null;
   } catch {
-    // Storage blocked: the choice lasts for this page only.
+    unstored = cloneSettings(settings); // storage blocked: kept for this visit only
   }
   window.dispatchEvent(new Event(CHANGED));
-}
-
-export function activeSettings(prefs: Prefs): GameSettings {
-  // While custom mode is switched off, a choice saved earlier in this browser is ignored.
-  return CUSTOM_MODE && prefs.mode === "custom" ? prefs.custom : STANDARD;
 }

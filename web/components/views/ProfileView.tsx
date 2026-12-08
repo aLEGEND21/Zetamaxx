@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { PROGRESS_RANGES, ProgressLegend } from "@/components/charts/ProgressChart";
@@ -16,10 +16,9 @@ import { Card, EmptyState, ErrorNote, PageShell, Segmented } from "@/components/
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { formatLocalDateTime, formatScore, signed } from "@/lib/format";
-import { CUSTOM_MODE, SOCIAL } from "@/lib/features";
+import { SOCIAL } from "@/lib/features";
 import { useMe } from "@/lib/hooks";
-import { describeSettings } from "@/lib/settings";
-import type { Activity, ConfigSummary, GameSort, ProgressRange, Series, Stats } from "@/lib/types";
+import type { Activity, GameSort, ProgressRange, Series, Stats } from "@/lib/types";
 
 // Chart code loads after the page shell, so the profile header appears immediately.
 const ProgressChart = dynamic(() => import("@/components/charts/ProgressChart").then((m) => m.ProgressChart), {
@@ -37,26 +36,23 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-function withHash(path: string, hash: string | null): string {
-  return hash ? `${path}${path.includes("?") ? "&" : "?"}settings_hash=${hash}` : path;
-}
-
-function Charts({ username, hash }: { username: string; hash: string | null }) {
+/** Progress is for ranked games; activity counts custom games as well. */
+function Charts({ username }: { username: string }) {
   const [range, setRange] = useState<ProgressRange>("games");
   const series = useQuery({
-    queryKey: ["series", username, hash, range],
-    queryFn: () => api<Series>(withHash(`/users/${username}/series?range=${range}`, hash)),
+    queryKey: ["series", username, range],
+    queryFn: () => api<Series>(`/users/${username}/series?range=${range}`),
     placeholderData: keepPreviousData,
   });
   const activity = useQuery({
-    queryKey: ["activity", username, hash],
-    queryFn: () => api<Activity>(withHash(`/users/${username}/activity`, hash)),
+    queryKey: ["activity", username],
+    queryFn: () => api<Activity>(`/users/${username}/activity`),
   });
 
   return (
     <>
       <Card
-        title="Progress"
+        title="Ranked progress"
         aside={
           <div className="flex flex-wrap items-center gap-3">
             <ProgressLegend perGame={range === "games"} />
@@ -69,7 +65,7 @@ function Charts({ username, hash }: { username: string; hash: string | null }) {
         ) : series.isError ? (
           <ErrorNote>{errorMessage(series.error)}</ErrorNote>
         ) : series.data.points.length === 0 ? (
-          <EmptyState>{range === "games" ? "No games yet" : "No games in this period"}</EmptyState>
+          <EmptyState>{range === "games" ? "No ranked games yet" : "No ranked games in this period"}</EmptyState>
         ) : (
           <div className={series.isPlaceholderData ? "opacity-60 transition-opacity" : "transition-opacity"}>
             <ProgressChart series={series.data} />
@@ -93,13 +89,15 @@ function Charts({ username, hash }: { username: string; hash: string | null }) {
 const SORT_OPTIONS: readonly { value: GameSort; label: string }[] = [
   { value: "newest", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
-  { value: "score_desc", label: "Highest score" },
-  { value: "score_asc", label: "Lowest score" },
+  { value: "score_desc", label: "Highest ranked score" },
+  { value: "score_asc", label: "Lowest ranked score" },
 ];
 
-function RecentGames({ username, hash }: { username: string; hash: string | null }) {
+/** Every game, ranked and custom, by date. Sorting by score leaves the custom games out: their
+ *  scores depend on their settings, so they do not compare. */
+function RecentGames({ username }: { username: string }) {
   const [sort, setSort] = useState<GameSort>("newest");
-  const filter = hash ? `settings_hash=${hash}` : "ranked=true";
+  const byScore = sort === "score_desc" || sort === "score_asc";
   return (
     <Card
       title="Recent games"
@@ -118,7 +116,7 @@ function RecentGames({ username, hash }: { username: string; hash: string | null
         </select>
       }
     >
-      <GameList path={`/games?user=${username}&${filter}&sort=${sort}`} empty="No games yet" />
+      <GameList path={`/games?user=${username}&sort=${sort}${byScore ? "&ranked=true" : ""}`} empty={byScore ? "No ranked games yet" : "No games yet"} />
     </Card>
   );
 }
@@ -126,23 +124,7 @@ function RecentGames({ username, hash }: { username: string; hash: string | null
 export function ProfileView() {
   const { username } = useParams<{ username: string }>();
   const { me, isSignedIn } = useMe();
-  const [mode, setMode] = useState<"ranked" | "custom">("ranked");
-  const [pickedHash, setPickedHash] = useState<string | null>(null);
-
-  const overview = useQuery({ queryKey: ["stats", username, null], queryFn: () => api<Stats>(`/users/${username}/stats`) });
-  const configs = useQuery({
-    queryKey: ["configs", username],
-    queryFn: () => api<{ configs: ConfigSummary[] }>(`/users/${username}/configs`),
-    enabled: overview.isSuccess && CUSTOM_MODE,
-  });
-  const configList = configs.data?.configs ?? [];
-  // In custom mode every number on the page is for one configuration.
-  const hash = mode === "custom" ? (configList.find((c) => c.settings_hash === pickedHash) ?? configList[0])?.settings_hash ?? null : null;
-  const custom = useQuery({
-    queryKey: ["stats", username, hash],
-    queryFn: () => api<Stats>(withHash(`/users/${username}/stats`, hash)),
-    enabled: hash !== null,
-  });
+  const overview = useQuery({ queryKey: ["stats", username], queryFn: () => api<Stats>(`/users/${username}/stats`) });
 
   if (overview.isPending) return <ProfileSkeleton />;
   if (overview.isError) {
@@ -157,8 +139,8 @@ export function ProfileView() {
     );
   }
 
-  const base = overview.data;
-  const user = base.user;
+  const stats = overview.data;
+  const user = stats.user;
   const header = (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 items-center gap-4">
@@ -167,92 +149,57 @@ export function ProfileView() {
           <h1 className="truncate text-2xl font-semibold tracking-tight">{displayName(user)}</h1>
           <p className="truncate text-sm text-muted">
             @{user.username}
-            {base.last_played && ` · last played ${formatLocalDateTime(base.last_played)}`}
+            {stats.last_played && ` · last played ${formatLocalDateTime(stats.last_played)}`}
           </p>
         </div>
       </div>
-      {SOCIAL && !base.is_self && isSignedIn && me && <FriendButton username={user.username} />}
-      {base.is_self && me && <TimezoneSelect me={me} />}
+      {SOCIAL && !stats.is_self && isSignedIn && me && <FriendButton username={user.username} />}
+      {stats.is_self && me && <TimezoneSelect me={me} />}
     </div>
   );
 
-  const stats = mode === "custom" ? custom.data : base;
-  const showModes = configList.length > 0;
   return (
     <PageShell>
       {header}
-      {showModes && (
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Segmented
-            label="Game type"
-            value={mode}
-            options={[
-              { value: "ranked", label: "Ranked" },
-              { value: "custom", label: "Custom" },
-            ]}
-            onChange={setMode}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <Tile label="Personal record" value={formatScore(stats.pb)} note={`${stats.games} ranked ${stats.games === 1 ? "game" : "games"}`} />
+          <Tile label="Recent average" value={formatScore(stats.recent_avg, 1)} note="last 10 ranked games" />
+          <Tile
+            label="Streak"
+            value={`${stats.streak}`}
+            note={stats.streak === 1 ? "day in a row" : "days in a row"}
           />
-          {mode === "custom" && (
-            <select
-              aria-label="Custom configuration"
-              value={hash ?? ""}
-              onChange={(event) => setPickedHash(event.target.value)}
-              className="h-8 max-w-full rounded-lg border border-border bg-surface px-2 text-xs"
-            >
-              {configList.map((config) => (
-                <option key={config.settings_hash} value={config.settings_hash}>
-                  {describeSettings(config.settings)} ({config.games} {config.games === 1 ? "game" : "games"})
-                </option>
-              ))}
-            </select>
-          )}
+          <Tile
+            label="Improvement"
+            value={stats.improvement == null ? "–" : signed(stats.improvement)}
+            note="recent average vs 30 days ago"
+          />
         </div>
-      )}
 
-      {!stats ? (
-        <Skeleton className="h-24" />
-      ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Tile label="Personal record" value={formatScore(stats.pb)} note={`${stats.games} ${stats.games === 1 ? "game" : "games"}`} />
-            <Tile label="Recent average" value={formatScore(stats.recent_avg, 1)} note="last 10 games" />
-            <Tile
-              label="Streak"
-              value={`${stats.streak}`}
-              note={stats.streak === 1 ? "day in a row" : "days in a row"}
-            />
-            <Tile
-              label="Improvement"
-              value={stats.improvement == null ? "–" : signed(stats.improvement)}
-              note="recent average vs 30 days ago"
-            />
-          </div>
-
-          {stats.games === 0 ? (
-            <Card>
-              <EmptyState>
-                {base.is_self ? (
-                  <>
-                    No games yet.{" "}
-                    <Link href="/" className="text-accent-ink underline-offset-2 hover:underline">
-                      Play your first one
-                    </Link>
-                    .
-                  </>
-                ) : (
-                  "No games yet"
-                )}
-              </EmptyState>
-            </Card>
-          ) : (
-            // Keyed, so switching configuration resets the chart range and the sort order.
-            <Fragment key={hash ?? "ranked"}>
-              <Charts username={user.username} hash={hash} />
-              <RecentGames username={user.username} hash={hash} />
-            </Fragment>
-          )}
-        </div>
-      )}
+        {stats.total_games === 0 ? (
+          <Card>
+            <EmptyState>
+              {stats.is_self ? (
+                <>
+                  No games yet.{" "}
+                  <Link href="/" className="text-accent-ink underline-offset-2 hover:underline">
+                    Play your first one
+                  </Link>
+                  .
+                </>
+              ) : (
+                "No games yet"
+              )}
+            </EmptyState>
+          </Card>
+        ) : (
+          <>
+            <Charts username={user.username} />
+            <RecentGames username={user.username} />
+          </>
+        )}
+      </div>
     </PageShell>
   );
 }

@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { slowest, type SolvedProblem } from "@/lib/engine";
 import { formatMs } from "@/lib/format";
 import { answerOf, displayProblem } from "@/lib/generator";
-import { describeSettings, type GameSettings } from "@/lib/settings";
+import { isStandard, type GameSettings } from "@/lib/settings";
+import { CustomLabel } from "./CustomLabel";
 
 type Props = {
   score: number;
@@ -18,9 +19,14 @@ type Props = {
   actions?: ReactNode;
 };
 
-/** The line above the score that names the mode, such as "Standard · 120s". */
+/** The line above the score that names the mode: "Standard · 120s", or "Custom" with that
+ *  game's settings behind it. */
 export function ResultsMode({ settings }: Pick<Props, "settings">) {
-  return <p className="text-sm text-muted">{describeSettings(settings)}</p>;
+  return (
+    <p className="text-sm text-muted">
+      {isStandard(settings) ? "Standard · 120s" : <CustomLabel settings={settings} focusable />}
+    </p>
+  );
 }
 
 export function FinalScore({ score, attempted = true }: Pick<Props, "score" | "attempted">) {
@@ -64,7 +70,8 @@ export function ResultsDetails({ problems, status, actions }: Pick<Props, "probl
 /** The results as one block, for a saved game's own page. The game screen lays the same parts out itself. */
 export function Results({ score, attempted, problems, settings, status, actions }: Props) {
   return (
-    <section className="fade-in mx-auto w-full max-w-xl" aria-label="Results">
+    // Set down from the header by a share of the screen's height, so the score does not sit right under it.
+    <section className="fade-in mx-auto mt-[10vh] w-full max-w-xl" aria-label="Results">
       <div className="mb-2 flex flex-col items-center gap-2 text-center">
         <ResultsMode settings={settings} />
         <FinalScore score={score} attempted={attempted} />

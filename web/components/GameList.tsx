@@ -5,10 +5,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { formatLocalDateTime } from "@/lib/format";
-import { describeSettings } from "@/lib/settings";
 import type { GameSummary, Page } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
+import { CustomLabel } from "./CustomLabel";
 import { Skeleton } from "./Skeleton";
 import { EmptyState, ErrorNote } from "./ui";
 import { displayName } from "./UserLink";
@@ -49,7 +49,9 @@ export function GameList({ path, showUser = false, empty }: Props) {
   if (games.length === 0) return <EmptyState>{empty}</EmptyState>;
 
   return (
-    <>
+    // The rows carry their own space above and below, so the card's bottom padding is drawn in
+    // a little: the last line then sits as far from the card's edge as from its sides.
+    <div className="-mb-2">
       <ul className={`divide-y divide-border transition-opacity duration-150 ${query.isPlaceholderData ? "opacity-60" : ""}`}>
         {games.map((game) => (
           <li key={game.id}>
@@ -60,9 +62,15 @@ export function GameList({ path, showUser = false, empty }: Props) {
               {showUser && <Avatar user={game.user} size={28} />}
               <span className="min-w-0 flex-1">
                 {showUser && <span className="block truncate text-sm font-medium">{displayName(game.user)}</span>}
-                <span className="block truncate text-xs text-muted">
+                {/* Not clipped like the name above: the label's tooltip opens outside this line. */}
+                <span className="block text-xs text-muted">
                   {formatLocalDateTime(game.local_finished_at)}
-                  {!game.is_ranked && ` · ${describeSettings(game.settings)}`}
+                  {!game.is_ranked && (
+                    <>
+                      {" · "}
+                      <CustomLabel settings={game.settings} />
+                    </>
+                  )}
                 </span>
               </span>
               <span className="nums text-lg font-medium">{game.score}</span>
@@ -71,12 +79,12 @@ export function GameList({ path, showUser = false, empty }: Props) {
         ))}
       </ul>
       {query.hasNextPage && !query.isPlaceholderData && (
-        <div className="mt-3 flex justify-center">
-          <Button variant="ghost" onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage}>
+        <div className="mt-1 flex justify-center">
+          <Button variant="ghost" size="sm" onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage}>
             {query.isFetchingNextPage ? "Loading…" : "Load more"}
           </Button>
         </div>
       )}
-    </>
+    </div>
   );
 }

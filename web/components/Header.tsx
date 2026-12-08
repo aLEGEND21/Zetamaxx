@@ -7,7 +7,11 @@ import { Suspense } from "react";
 import { accountButtonAppearance } from "@/lib/clerkAppearance";
 import { CUSTOM_MODE, SOCIAL } from "@/lib/features";
 import { useMe } from "@/lib/hooks";
+import { useSettings } from "@/lib/prefs";
+import { isStandard } from "@/lib/settings";
+import { setSettingsOpen } from "@/lib/settingsDialog";
 import { Logo } from "./Logo";
+import { SettingsDialog } from "./SettingsDialog";
 
 function GearIcon() {
   return (
@@ -66,8 +70,13 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
   );
 }
 
+// Space before the account chip (or "Sign in"). The settings button has its own padding around
+// the icon, so next to it a small gap is enough.
+const ACCOUNT_GAP = CUSTOM_MODE ? "ml-0.5" : "ml-2";
+
 export function Header() {
   const { me } = useMe();
+  const custom = !isStandard(useSettings());
   return (
     <header className="border-b border-border bg-bg">
       <div className="mx-auto flex h-14 w-full max-w-content items-center justify-between gap-2 px-4">
@@ -81,17 +90,20 @@ export function Header() {
             {SOCIAL && <NavLink href="/groups">Groups</NavLink>}
           </Show>
           {CUSTOM_MODE && (
-            <Link
-              href="/settings"
-              aria-label="Custom mode"
-              title="Custom mode"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:text-text"
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={custom ? "Game settings (custom, unranked)" : "Game settings"}
+              title="Game settings"
+              className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:text-text"
             >
               <GearIcon />
-            </Link>
+              {/* A dot while the next game will be a custom one. */}
+              {custom && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+            </button>
           )}
           <Show when="signed-in">
-            <span className="ml-2 flex h-11 items-center">
+            <span className={`${ACCOUNT_GAP} flex h-11 items-center`}>
               {/* The avatar menu is the signed-in navigation: profile, account, sign out. */}
               {me ? (
                 <UserButton appearance={accountButtonAppearance(me.username)} fallback={<AccountButtonSkeleton />}>
@@ -108,20 +120,21 @@ export function Header() {
           </Show>
           {/* Until Clerk has loaded, nobody knows whether the visitor is signed in. */}
           <ClerkLoading>
-            <span className="ml-2 flex h-11 items-center">
+            <span className={`${ACCOUNT_GAP} flex h-11 items-center`}>
               <AccountButtonSkeleton />
             </span>
           </ClerkLoading>
           <Show when="signed-out">
             <Link
               href="/sign-in"
-              className="ml-2 flex h-9 items-center rounded-lg border border-border bg-surface px-3 font-medium transition-colors hover:border-muted"
+              className={`${ACCOUNT_GAP} flex h-9 items-center rounded-lg border border-border bg-surface px-3 font-medium transition-colors hover:border-muted`}
             >
               Sign in
             </Link>
           </Show>
         </nav>
       </div>
+      {CUSTOM_MODE && <SettingsDialog />}
     </header>
   );
 }

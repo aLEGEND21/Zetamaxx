@@ -6,8 +6,11 @@ and your score is how many you solve. Sign in to save your games and track your 
 The web app is Next.js (`web/`) and the API is FastAPI with SQLite (`api/`). Sign-in is handled by
 [Clerk](https://clerk.com).
 
-Groups, friends and custom games are written but switched off. Each has a flag in
-`web/lib/features.ts`.
+The gear button in the header opens the game settings: duration, which operations appear, and the
+number ranges. A game with the standard settings is ranked; any other is a custom game, which shows
+in the match history and activity but not in the record, averages or progress chart.
+
+Groups and friends are written but switched off, with a flag in `web/lib/features.ts`.
 
 ## Run it locally
 

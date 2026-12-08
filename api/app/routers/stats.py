@@ -27,21 +27,23 @@ async def get_target(session: AsyncSession, username: str) -> User:
 @router.get("/{username}/stats")
 async def user_stats(
     username: str,
-    settings_hash: str | None = None,
     viewer: User | None = Depends(optional_user),
     session: AsyncSession = Depends(get_session),
 ):
+    """Scores come from ranked games only. Custom games count where the question
+    is whether someone played: the totals, the streak and the last game."""
     target = await get_target(session, username)
-    filters = stats.game_filters(target.id, settings_hash)
+    ranked, played = stats.ranked_games(target.id), stats.all_games(target.id)
     return {
         "user": UserBrief.of(target, sees_names(viewer)).model_dump(),
         "is_self": viewer is not None and viewer.id == target.id,
-        "pb": await stats.personal_best(session, filters),
-        "games": await stats.games_count(session, filters),
-        "recent_avg": await stats.recent_average(session, filters),
-        "improvement": await stats.improvement(session, filters, utcnow()),
-        "streak": await stats.streak(session, filters, today_in(target.timezone)),
-        "last_played": await stats.last_played(session, filters),
+        "pb": await stats.personal_best(session, ranked),
+        "games": await stats.games_count(session, ranked),
+        "total_games": await stats.games_count(session, played),
+        "recent_avg": await stats.recent_average(session, ranked),
+        "improvement": await stats.improvement(session, ranked, utcnow()),
+        "streak": await stats.streak(session, played, today_in(target.timezone)),
+        "last_played": await stats.last_played(session, played),
     }
 
 
@@ -49,14 +51,14 @@ async def user_stats(
 async def user_series(
     username: str,
     range: Literal["games", "30d", "90d"] = "games",
-    settings_hash: str | None = None,
     session: AsyncSession = Depends(get_session),
 ):
-    """The profile's progress chart. "games" is the last 25 games, one point
-    each; the other ranges cover the last N days with one point per day."""
+    """The profile's progress chart, for ranked games. "games" is the last 25
+    games, one point each; the other ranges cover the last N days with one
+    point per day."""
     target = await get_target(session, username)
     today = today_in(target.timezone)
-    filters = stats.game_filters(target.id, settings_hash)
+    filters = stats.ranked_games(target.id)
     if range == "games":
         points = await stats.game_series(session, filters, stats.SERIES_GAMES)
         # The stored local time starts with the local date.
@@ -77,20 +79,9 @@ async def user_series(
 @router.get("/{username}/activity")
 async def user_activity(
     username: str,
-    settings_hash: str | None = None,
     session: AsyncSession = Depends(get_session),
 ):
+    """Games per day for the last year, ranked and custom alike."""
     target = await get_target(session, username)
-    filters = stats.game_filters(target.id, settings_hash)
-    days = await stats.activity(session, filters, today_in(target.timezone))
+    days = await stats.activity(session, stats.all_games(target.id), today_in(target.timezone))
     return {"days": days, "total": sum(day["games"] for day in days)}
-
-
-@router.get("/{username}/configs")
-async def user_configs(
-    username: str,
-    session: AsyncSession = Depends(get_session),
-):
-    """Custom (unranked) configurations this user has played, for grouping history."""
-    target = await get_target(session, username)
-    return {"configs": await stats.custom_configs(session, target.id)}
