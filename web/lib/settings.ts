@@ -104,3 +104,21 @@ export function settingsSummary(s: GameSettings): { seconds: number; rows: { sig
     }));
   return { seconds: s.duration, rows };
 }
+
+/** What makes a custom game custom, as short pieces for one line of text: only the settings
+ *  that are not the standard ones. The length first ("30s"), then each pair of operations
+ *  whose signs or ranges differ: the signs that are on, then the two ranges ("×÷ 2–20 and 2–20";
+ *  the ranges are those of the addition or multiplication, which the reverse reuses), or
+ *  "no +−" for a pair that is switched off. Nothing for the standard settings. */
+export function settingsDifferences(s: GameSettings): string[] {
+  const parts = s.duration === STANDARD.duration ? [] : [`${s.duration}s`];
+  for (const [first, second] of [["add", "sub"], ["mul", "div"]] as const) {
+    const ranges = s[first];
+    const usual = STANDARD[first];
+    const same = s.ops[first] && s.ops[second] && [...ranges.a, ...ranges.b].join() === [...usual.a, ...usual.b].join();
+    if (same) continue;
+    const signs = [first, second].filter((op) => s.ops[op]).map((op) => OP_SYMBOLS[op]).join("");
+    parts.push(signs ? `${signs} ${ranges.a.join("–")} and ${ranges.b.join("–")}` : `no ${OP_SYMBOLS[first]}${OP_SYMBOLS[second]}`);
+  }
+  return parts;
+}

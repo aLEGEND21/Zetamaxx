@@ -316,7 +316,7 @@ async def test_restarted_games_are_never_saved_and_their_starts_are_pruned(clien
     assert ids == [kept["start_id"]]
     assert await count(Game) == 0
     r = await client.get("/api/games", headers=auth(alice))
-    assert r.json() == {"items": [], "next_cursor": None}
+    assert (r.json()["items"], r.json()["total"]) == ([], 0)
 
 
 async def test_pruning_keeps_finished_games(client, make_user, clock):
@@ -438,17 +438,31 @@ async def test_signed_in_user_can_finish_a_start_issued_while_signed_out(client,
 # --- history ----------------------------------------------------------------------------------------
 
 
-async def test_history_is_paginated_newest_first(client, make_user):
+async def test_history_comes_in_numbered_pages_newest_first(client, make_user, clock):
     alice = await make_user("alice")
-    for i in range(25):
+    empty = (await client.get("/api/games", headers=auth(alice))).json()
+    assert empty == {"items": [], "total": 0, "page": 1, "pages": 1, "today": "2026-06-15"}
+
+    for i in range(45):
         await add_game(alice, 10 + i, utc(2026, 6, 1, 12) + timedelta(hours=i))
-    first = (await client.get("/api/games", headers=auth(alice))).json()
-    assert [g["score"] for g in first["items"]] == list(range(34, 14, -1))
-    assert first["next_cursor"]
-    second = (await client.get("/api/games", params={"cursor": first["next_cursor"]}, headers=auth(alice))).json()
-    assert [g["score"] for g in second["items"]] == [14, 13, 12, 11, 10]
-    assert second["next_cursor"] is None
+
+    async def page(number):
+        return (await client.get("/api/games", params={"page": number}, headers=auth(alice))).json()
+
+    first = await page(1)
+    assert [g["score"] for g in first["items"]] == list(range(54, 34, -1))
+    assert (first["total"], first["page"], first["pages"]) == (45, 1, 3)
     assert "problems" not in first["items"][0]
+    assert [g["score"] for g in (await page(2))["items"]] == list(range(34, 14, -1))
+    last = await page(3)
+    assert [g["score"] for g in last["items"]] == [14, 13, 12, 11, 10]
+    # A page past the end is the last page, and says so.
+    beyond = await page(9)
+    assert (beyond["page"], beyond["items"]) == (3, last["items"])
+
+    for bad in ({"page": 0}, {"page": -1}, {"page": "x"}, {"page": 10**30}, {"limit": 0}, {"limit": 101}):
+        r = await client.get("/api/games", params=bad, headers=auth(alice))
+        assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error"), bad
 
 
 async def test_history_sort_orders(client, make_user):
@@ -465,44 +479,59 @@ async def test_history_sort_orders(client, make_user):
     }
     for sort, order in expected.items():
         # Three per page, so page boundaries land inside runs of equal scores.
-        seen, cursor = [], None
-        while True:
-            params = {"sort": sort, "limit": 3} | ({"cursor": cursor} if cursor else {})
+        seen = []
+        for number in (1, 2, 3):
+            params = {"sort": sort, "limit": 3, "page": number}
             page = (await client.get("/api/games", params=params, headers=auth(alice))).json()
+            assert (page["total"], page["pages"]) == (8, 3)
             seen += [g["id"] for g in page["items"]]
-            cursor = page["next_cursor"]
-            if cursor is None:
-                break
         assert seen == [games[i].id for i in order], sort
 
     default = (await client.get("/api/games", headers=auth(alice))).json()
     assert [g["id"] for g in default["items"]] == [g.id for g in games[::-1]]
 
-
-async def test_history_sort_rejects_bad_input(client, make_user):
-    alice = await make_user("alice")
-    for i in range(3):
-        await add_game(alice, 10 + i, utc(2026, 6, 1, 12) + timedelta(hours=i))
     unknown = await client.get("/api/games", params={"sort": "fastest"}, headers=auth(alice))
     assert (unknown.status_code, unknown.json()["error"]["code"]) == (422, "validation_error")
-
-    # A cursor only works with the sort order that issued it.
-    by_time = (await client.get("/api/games", params={"limit": 1}, headers=auth(alice))).json()["next_cursor"]
-    by_score = (await client.get("/api/games", params={"limit": 1, "sort": "score_asc"}, headers=auth(alice))).json()[
-        "next_cursor"
-    ]
-    for sort, cursor in (("score_desc", by_time), ("newest", by_score), ("oldest", by_score)):
-        r = await client.get("/api/games", params={"sort": sort, "cursor": cursor}, headers=auth(alice))
-        assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_cursor"), sort
-    # A made-up cursor with a score no database column could hold is refused the same way.
-    for sort in ("score_desc", "score_asc"):
-        for score in ("99999999999999999999999", "-1"):
-            cursor = f"{score}~2026-06-15T16:00:00.000000Z~x"
-            r = await client.get("/api/games", params={"sort": sort, "cursor": cursor}, headers=auth(alice))
-            assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_cursor"), (sort, score)
     # Every game summary carries the moment it finished, in UTC.
-    listed = (await client.get("/api/games", params={"limit": 1}, headers=auth(alice))).json()["items"][0]
-    assert listed["finished_at"] == "2026-06-01T14:00:00Z"
+    assert default["items"][0]["finished_at"] == "2026-06-01T19:00:00Z"
+
+
+async def test_history_by_date_uses_the_players_own_days(client, make_user, clock):
+    # 04:30 UTC on Nov 25: still 11:30 PM on Nov 24 for Alice in New York, already 1:30 PM on
+    # Nov 25 in Tokyo (the timezone the tests force on the process).
+    clock.move_to(utc(2026, 11, 25, 4, 30))
+    alice = await make_user("alice", timezone="America/New_York")
+    days = {
+        "old": await add_game(alice, 1, utc(2026, 9, 1, 15)),  # Sep 1
+        "week": await add_game(alice, 2, utc(2026, 11, 18, 15)),  # Nov 18: the first of the last 7 days
+        "eve": await add_game(alice, 3, utc(2026, 11, 24, 4, 59)),  # 11:59 PM on Nov 23
+        "today": await add_game(alice, 4, utc(2026, 11, 24, 5)),  # midnight, Nov 24
+        "late": await add_game(alice, 5, utc(2026, 11, 25, 4, 29), settings=CUSTOM),  # 11:29 PM on Nov 24
+    }
+
+    async def listed(**params):
+        body = (await client.get("/api/games", params=params, headers=auth(alice))).json()
+        assert body["today"] == "2026-11-24" and body["total"] == len(body["items"])
+        return [next(name for name, game in days.items() if game.id == g["id"]) for g in body["items"]]
+
+    assert await listed() == ["late", "today", "eve", "week", "old"]
+    assert await listed(days=1) == ["late", "today"]
+    assert await listed(days=7) == ["late", "today", "eve", "week"]
+    assert await listed(days=6) == ["late", "today", "eve"]
+    assert await listed(since="2026-11-24") == ["late", "today"]
+    assert await listed(until="2026-11-23") == ["eve", "week", "old"]
+    assert await listed(since="2026-11-18", until="2026-11-23") == ["eve", "week"]
+    assert await listed(since="2026-11-23", until="2026-11-23", sort="oldest") == ["eve"]
+    assert await listed(since="2026-12-01") == []
+    assert await listed(since="2026-11-24", until="2026-11-18") == []  # an inverted range is just empty
+    # Filters combine, and `days` wins over a written range.
+    assert await listed(days=1, ranked="true") == ["today"]
+    assert await listed(days=7, ranked="false") == ["late"]
+    assert await listed(days=1, since="2026-01-01", until="2026-01-02") == ["late", "today"]
+
+    for bad in ({"since": "yesterday"}, {"until": "2026-13-01"}, {"days": 0}, {"days": 10**9}, {"since": "2026-2-30"}):
+        r = await client.get("/api/games", params=bad, headers=auth(alice))
+        assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error"), bad
 
 
 async def test_history_filters(client, make_user):
@@ -535,8 +564,6 @@ async def test_history_and_detail_are_open_but_guests_do_not_get_the_full_name(c
     assert (await client.get("/api/games")).status_code == 401
     assert (await client.get("/api/games", params={"user": "nobody"}, headers=auth(bob))).status_code == 404
     assert (await client.get("/api/games/missing", headers=auth(bob))).status_code == 404
-    bad_cursor = await client.get("/api/games", params={"cursor": "garbage"}, headers=auth(alice))
-    assert bad_cursor.status_code == 422
 
 
 # --- local-time snapshots ----------------------------------------------

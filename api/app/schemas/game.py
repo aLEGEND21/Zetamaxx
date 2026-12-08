@@ -100,5 +100,17 @@ class FinishOut(BaseModel):
 
 
 class GamePage(BaseModel):
+    """A page of a feed: there is more while `next_cursor` is set."""
+
     items: list[GameSummary]
     next_cursor: str | None
+
+
+class GameHistory(BaseModel):
+    """A numbered page of one player's match history."""
+
+    items: list[GameSummary]
+    total: int  # games that match the filters, on every page together
+    page: int  # the page this is; the last one when a later page was asked for
+    pages: int  # never less than 1
+    today: str  # the player's local date now: what "today" and "yesterday" mean for these games

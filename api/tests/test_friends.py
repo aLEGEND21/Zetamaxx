@@ -276,6 +276,9 @@ async def test_friends_feed(client, make_user, clock):
         await client.get("/api/friends/feed", params={"cursor": first["next_cursor"]}, headers=auth(alice))
     ).json()
     assert len(second["items"]) == 3 and second["next_cursor"] is None
+    for cursor in ("garbage", "not-a-date~x", "99999999999999999999999~2026-06-15T16:00:00.000000Z~x"):
+        r = await client.get("/api/friends/feed", params={"cursor": cursor}, headers=auth(alice))
+        assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_cursor"), cursor
     # Ranked games only: a friend's custom game stays out of the feed.
     await add_game(carol, 77, NOW - timedelta(minutes=30), settings=CUSTOM)
     newest = (await client.get("/api/friends/feed", headers=auth(alice))).json()["items"][0]

@@ -1,5 +1,5 @@
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -18,14 +18,14 @@ from app.schemas.game import (
     FinishIn,
     FinishOut,
     GameDetail,
+    GameHistory,
     GamePage,
     GameSummary,
     StartIn,
     StartOut,
 )
-from app.services.localtime import local_fields
+from app.services.localtime import local_fields, today_in
 from app.services.validation import (
-    MAX_PROBLEMS,
     MIN_HUMAN_MS,
     Rejected,
     Validated,
@@ -40,9 +40,12 @@ CLAIM_WINDOW = timedelta(minutes=15)  # a guest has this long to sign in and cla
 # Past this age an unused start can be neither finished nor claimed.
 STALE_START_AGE = CLAIM_WINDOW + timedelta(minutes=1)
 PAGE_SIZE = 20
+# Bounds on what a match history request may ask for, so no number reaches the database that it
+# cannot hold: about ten years of days, and more pages than any player could fill.
+MAX_HISTORY_DAYS = 3_660
+MAX_HISTORY_PAGE = 100_000
 
 GameSort = Literal["newest", "oldest", "score_desc", "score_asc"]
-SCORE_SORTS = ("score_desc", "score_asc")
 
 
 async def prune_stale_starts(session: AsyncSession, now: datetime) -> None:
@@ -193,71 +196,64 @@ async def claim_game(body: ClaimIn, user: User = Depends(require_user), session:
     return await _save_game(session, start, user, result, finished_at=start.guest_finished_at)
 
 
-def _encode_cursor(game: Game, sort: GameSort) -> str:
-    stamp = f"{game.finished_at.strftime(ISO_FORMAT)}~{game.id}"
-    return f"{game.score}~{stamp}" if sort in SCORE_SORTS else stamp
+def _encode_cursor(game: Game) -> str:
+    return f"{game.finished_at.strftime(ISO_FORMAT)}~{game.id}"
 
 
-def _decode_cursor(cursor: str, sort: GameSort) -> tuple[int, datetime, str]:
-    """(score, finished_at, id) of the last game on the previous page. The score is 0
-    unless sorting by score. A cursor from a different sort order is rejected."""
+def _decode_cursor(cursor: str) -> tuple[datetime, str]:
+    """(finished_at, id) of the last game on the previous page."""
     try:
-        score = 0
-        if sort in SCORE_SORTS:
-            head, cursor = cursor.split("~", 1)
-            score = int(head)
-            if not 0 <= score <= MAX_PROBLEMS:  # no game has such a score, and SQLite cannot hold a huge one
-                raise ValueError(head)
         stamp, game_id = cursor.split("~", 1)
-        return score, datetime.strptime(stamp, ISO_FORMAT).replace(tzinfo=UTC), game_id
+        return datetime.strptime(stamp, ISO_FORMAT).replace(tzinfo=UTC), game_id
     except ValueError as exc:
         raise APIError(422, "invalid_cursor", "Invalid cursor") from exc
 
 
-def page_query(query, cursor: str | None, limit: int, sort: GameSort = "newest"):
-    """Keyset-paginated. By time the key is (finished_at, id). By score it is
-    (score, finished_at, id), so games with the same score come newest first."""
-    oldest_first = sort == "oldest"
-    if oldest_first:
-        order = [Game.finished_at.asc(), Game.id.asc()]
-    else:
-        order = [Game.finished_at.desc(), Game.id.desc()]
-    if sort in SCORE_SORTS:
-        order.insert(0, Game.score.desc() if sort == "score_desc" else Game.score.asc())
-
+def page_query(query, cursor: str | None, limit: int):
+    """A feed's next page, newest first: keyset-paginated on (finished_at, id), so games saved
+    while someone reads never shift what "more" brings."""
     if cursor:
-        score, stamp, game_id = _decode_cursor(cursor, sort)
-        if oldest_first:
-            after = or_(Game.finished_at > stamp, and_(Game.finished_at == stamp, Game.id > game_id))
-        else:
-            after = or_(Game.finished_at < stamp, and_(Game.finished_at == stamp, Game.id < game_id))
-        if sort == "score_desc":
-            after = or_(Game.score < score, and_(Game.score == score, after))
-        elif sort == "score_asc":
-            after = or_(Game.score > score, and_(Game.score == score, after))
-        query = query.where(after)
-    return query.order_by(*order).limit(limit + 1)
+        stamp, game_id = _decode_cursor(cursor)
+        query = query.where(or_(Game.finished_at < stamp, and_(Game.finished_at == stamp, Game.id < game_id)))
+    return query.order_by(Game.finished_at.desc(), Game.id.desc()).limit(limit + 1)
 
 
-def to_page(games: list[Game], limit: int, sort: GameSort = "newest", named: bool = True) -> GamePage:
+def to_page(games: list[Game], limit: int, named: bool = True) -> GamePage:
     has_more = len(games) > limit
     games = games[:limit]
     return GamePage(
         items=[GameSummary.of(g, named) for g in games],
-        next_cursor=_encode_cursor(games[-1], sort) if has_more else None,
+        next_cursor=_encode_cursor(games[-1]) if has_more else None,
     )
 
 
-@router.get("", response_model=GamePage)
+def _history_order(sort: GameSort) -> list:
+    """By time, or by score with games of the same score newest first. The id settles ties."""
+    if sort == "oldest":
+        return [Game.finished_at.asc(), Game.id.asc()]
+    newest = [Game.finished_at.desc(), Game.id.desc()]
+    if sort == "score_desc":
+        return [Game.score.desc(), *newest]
+    if sort == "score_asc":
+        return [Game.score.asc(), *newest]
+    return newest
+
+
+@router.get("", response_model=GameHistory)
 async def list_games(
     user: str | None = Query(None, description="username; defaults to the signed-in user"),
     ranked: bool | None = None,
+    days: int | None = Query(None, ge=1, le=MAX_HISTORY_DAYS, description="only the last N days, today included"),
+    since: date | None = Query(None, description="first day to include; ignored when `days` is given"),
+    until: date | None = Query(None, description="last day to include; ignored when `days` is given"),
     sort: GameSort = "newest",
-    cursor: str | None = None,
+    page: int = Query(1, ge=1, le=MAX_HISTORY_PAGE),
     limit: int = Query(PAGE_SIZE, ge=1, le=100),
     viewer: User | None = Depends(optional_user),
     session: AsyncSession = Depends(get_session),
 ):
+    """A player's match history, one numbered page at a time. Days are the player's own: each
+    game's stored local date, and "today" where they live."""
     if user is None:
         if viewer is None:
             raise APIError(401, "unauthorized", "Sign in to see your games")
@@ -267,11 +263,30 @@ async def list_games(
         if target is None:
             raise not_found("No such user")
 
-    query = select(Game).where(Game.user_id == target.id)
+    today = today_in(target.timezone)
+    if days is not None:
+        since, until = today - timedelta(days=days - 1), None
+    filters = [Game.user_id == target.id]
     if ranked is not None:
-        query = query.where(Game.is_ranked.is_(ranked))
-    games = (await session.execute(page_query(query, cursor, limit, sort))).scalars().all()
-    return to_page(list(games), limit, sort, sees_names(viewer))
+        filters.append(Game.is_ranked.is_(ranked))
+    if since is not None:
+        filters.append(Game.local_date >= since.isoformat())
+    if until is not None:
+        filters.append(Game.local_date <= until.isoformat())
+
+    total = (await session.execute(select(func.count()).select_from(Game).where(*filters))).scalar_one()
+    pages = max(1, -(-total // limit))
+    page = min(page, pages)  # past the end (a bookmark, a filter that shrank the list): the last page
+    query = select(Game).where(*filters).order_by(*_history_order(sort)).offset((page - 1) * limit).limit(limit)
+    games = (await session.execute(query)).scalars().all()
+    named = sees_names(viewer)
+    return GameHistory(
+        items=[GameSummary.of(g, named) for g in games],
+        total=total,
+        page=page,
+        pages=pages,
+        today=today.isoformat(),
+    )
 
 
 @router.get("/{game_id}", response_model=GameDetail)

@@ -24,3 +24,13 @@ export function weekday(localDate: string): number {
 export function monthOf(localDate: string): number {
   return Number(localDate.slice(5, 7));
 }
+
+/** A month as one number that counts on across years: "2026-11-24" -> 2026 * 12 + 10. */
+export function monthNumber(localDate: string): number {
+  return Number(localDate.slice(0, 4)) * 12 + monthOf(localDate) - 1;
+}
+
+/** The first day of such a month: 24322 -> "2026-11-01". */
+export function firstOfMonth(month: number): string {
+  return `${String(Math.floor(month / 12)).padStart(4, "0")}-${String((month % 12) + 1).padStart(2, "0")}-01`;
+}

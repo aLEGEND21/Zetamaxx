@@ -75,8 +75,9 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
   only. The streak, last played, activity heatmap and match history count every game. Sorting the
   history by score lists ranked games only. Custom games have no record: `is_pb` is always false
   for them, and the share text gives only the score and says it was a custom game.
-- In the match history and on a result, a custom game is labelled just "Custom"; its length and
-  ranges are in a tooltip on that word (`components/CustomLabel.tsx`: hover, or a tap on a phone).
+- On a result, a custom game is labelled just "Custom"; its length and ranges are in a tooltip
+  on that word (`components/CustomLabel.tsx`: hover, or a tap on a phone). The match history
+  writes them out on the game's line instead (see "Match history").
 - The game's top bar always says "Ranked" or "Custom" next to the score: before, during and after a
   game. The one exception is classic mode during a game, where it is there for screen readers only.
 - **Classic mode** (a checkbox in the settings window, labelled "Yadu mode" there, kept in `localStorage` under its own key,
@@ -127,6 +128,33 @@ so nothing fetched for one player is shown to the next.
 **Who can see what** (`api/app/services/visibility.py`): everyone, signed in or not, sees every
 player's stats and games. A player's full name is shown to signed-in viewers only; a guest gets the
 username (`UserBrief.of(user, named=False)`).
+
+**Match history** (`/u/{username}/games`, `components/GameHistory.tsx`): every game, twenty to a
+numbered page (`GET /api/games` takes `page` and answers with `total`, `page`, `pages`; a page past
+the end comes back as the last one). The feeds (friends, groups) keep "more" buttons and cursors.
+- The card's heading has two controls: All / Ranked / Custom, and one dates button
+  (`components/DateRangePicker.tsx`, hand-made like the app's other menus: there is no UI
+  library). It opens a window with the presets beside a calendar (two months from `md`, one below;
+  on a phone the presets sit above it). A preset applies at once; on the calendar the first day
+  pressed starts a range and the second ends it. Days after the player's today cannot be chosen,
+  and a day with games has a dot under it (from the activity data, so a year back).
+- The order is chosen on the list itself: "Date" and "Score" head its two columns, a press sorts
+  by that column and a second press turns the order round (`aria-sort` on the heading, which is
+  why the list has table roles). A score order is a ranked list: sorting by score switches the
+  type to Ranked, and leaving Ranked goes back to newest first.
+- All of that and the page live in the address (`web/lib/history.ts`: `type`, `dates`, `from`,
+  `to`, `sort`, `page`), changed with `history.pushState` for a new page and `replaceState` for
+  anything else, so Back from a game's results returns to the same page.
+- Turning the page never scrolls the window: full pages are equally tall, so the page buttons
+  stay under the pointer. A short last page draws the card in; that is intended.
+- Days are the player's own, never the viewer's: the dates filter on the stored `local_date`,
+  "Last 7 days" counts back from today where the player lives (`days` on the API), and the API's
+  `today` decides which games read "Today at …" and "Yesterday at …".
+- A custom game's line says what was custom about it in a small chip after the time (under it on
+  a phone): "Custom", then only the settings that differ from the standard ones
+  (`settingsDifferences` in `web/lib/settings.ts`). The time stays alone, so the column reads as
+  a list of dates. No tooltip here.
+- A ranked game whose score equals the player's record wears the crown, as in the friends' feed.
 
 **Profile and friends:** a profile is three pages under one layout (`app/u/[username]/layout.tsx`,
 `components/ProfileLayout.tsx`: the header and the tabs). `/u/{username}` is the overview (tiles and
@@ -216,7 +244,8 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
 
 Light theme only, near-monochrome, one blue accent. The colours, fonts, 12px card radius and 960px
 content width are CSS variables in `web/app/globals.css`; use those rather than new values. Numbers
-that change use the mono font with tabular digits. Borders instead of shadows, motion under 180 ms
+that change use the mono font with tabular digits. Borders instead of shadows (the exceptions float over the page: chart tooltips, and the match
+history's dates window), motion under 180 ms
 on the one easing curve (`--ease`). Chart colours and line widths are in
 `web/components/charts/theme.ts`.
 

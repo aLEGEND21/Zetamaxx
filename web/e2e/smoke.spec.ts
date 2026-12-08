@@ -54,8 +54,9 @@ test("sign in, play, see the game on the profile, and (when groups are on) compa
   // The match history is the profile's Games page.
   await one.page.getByRole("link", { name: "Games", exact: true }).click();
   await one.page.waitForURL(`**/u/${one.username}/games`);
-  const history = one.page.locator("section", { hasText: "Recent games" });
-  await expect(history.getByRole("link").first()).toContainText(String(scoreOne));
+  const history = one.page.locator("section", { hasText: "Match history" });
+  // Row 0 is the list's heading ("Date", "Score").
+  await expect(history.getByRole("row").nth(1)).toContainText(String(scoreOne));
 
   if (!GROUPS) {
     // Groups are switched off: no nav link, and their pages do not exist.

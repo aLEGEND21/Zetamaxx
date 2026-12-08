@@ -1,3 +1,4 @@
+import { CUSTOM_MODE } from "@/lib/features";
 import { Card } from "./ui";
 
 export function Skeleton({ className = "" }: { className?: string }) {
@@ -11,10 +12,6 @@ export function Skeleton({ className = "" }: { className?: string }) {
 export const CARD_FILL = "md:h-[max(14.25rem,calc(100dvh-17rem))]";
 /** The same height as a floor, for a real card: it may grow past the window, a placeholder may not. */
 export const CARD_MIN_FILL = "md:min-h-[calc(100dvh-17rem)]";
-/** The rows of the games page while they load, inside the real card: CARD_FILL less the card's
- *  border and padding and its heading with the sort control (86px), so the card is the same size
- *  as the placeholder it replaces. */
-export const ROWS_FILL = "md:h-[max(8.5rem,calc(100dvh-22.375rem))]";
 
 /** Placeholder rows that fill whatever height they are given. A row that does not fit is left
  *  out whole, not cut: it wraps into a second column, which is out of sight. */
@@ -83,13 +80,22 @@ export function ProfileOverviewSkeleton() {
   );
 }
 
-/** Placeholder for a profile page that is one card with a list in it (the games), as tall as
- *  the window allows. The bar in the heading stands for the sort control, which makes the real
- *  heading that much taller. */
-export function ProfileListSkeleton({ title }: { title: string }) {
+/** Placeholder for the Games page: the match history's card with its two controls (the type of
+ *  game and the dates, at the widths they have before anything is chosen), filling the window's
+ *  height like the list that replaces it. */
+export function ProfileHistorySkeleton() {
   return (
     <div aria-hidden="true">
-      <Card title={title} aside={<Skeleton className="h-8 w-40" />} className={`flex flex-col ${CARD_FILL}`}>
+      <Card
+        title="Match history"
+        aside={
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
+            {CUSTOM_MODE && <Skeleton className="h-8 w-[10.375rem]" />}
+            <Skeleton className="h-8 w-[5.6875rem]" />
+          </div>
+        }
+        className={`flex flex-col ${CARD_FILL}`}
+      >
         <SkeletonRows className="flex-1" />
       </Card>
     </div>

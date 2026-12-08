@@ -7,6 +7,8 @@
 // matters: "2 hours ago", or the time a friend's game ended where the viewer is.
 // Those are full timestamps, which `new Date()` reads correctly.
 
+import { dayNumber } from "./dates";
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** 1520 -> "1.52s" */
@@ -31,6 +33,18 @@ export function formatLocalTime(localDateTime: string): string {
 /** "2026-11-24T22:41:05" -> "Nov 24, 10:41 PM" */
 export function formatLocalDateTime(localDateTime: string): string {
   return `${formatLocalDate(localDateTime.slice(0, 10))}, ${formatLocalTime(localDateTime)}`;
+}
+
+/** When a game in a player's history was played, against `today` (the player's own date now,
+ *  from the API): "Today at 10:41 PM", "Yesterday at 10:41 PM", then "Nov 24, 10:41 PM", with
+ *  the year once it is not this one. */
+export function formatGameTime(localDateTime: string, today: string): string {
+  const date = localDateTime.slice(0, 10);
+  const time = formatLocalTime(localDateTime);
+  const daysAgo = dayNumber(today) - dayNumber(date);
+  if (daysAgo === 0) return `Today at ${time}`;
+  if (daysAgo === 1) return `Yesterday at ${time}`;
+  return `${formatLocalDate(date, date.slice(0, 4) !== today.slice(0, 4))}, ${time}`;
 }
 
 export function formatScore(value: number | null | undefined, digits = 0): string {

@@ -26,7 +26,13 @@ export type GameSummary = {
 
 export type GameDetail = GameSummary & { problems: SolvedProblem[] };
 
+/** A page of a feed: there is more while `next_cursor` is set. */
 export type Page<T> = { items: T[]; next_cursor: string | null };
+
+/** A numbered page of one player's match history (`GET /games`). `total` counts the games that
+ *  match the filters on every page together; `page` is the last page when a later one was asked
+ *  for; `today` is the player's own date now, for "Today" and "Yesterday". */
+export type GameHistory = { items: GameSummary[]; total: number; page: number; pages: number; today: string };
 
 /** The `sort` parameter of `/games`. Games with the same score come newest first. */
 export type GameSort = "newest" | "oldest" | "score_desc" | "score_asc";
