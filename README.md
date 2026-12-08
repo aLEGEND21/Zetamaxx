@@ -9,6 +9,8 @@ The web app is Next.js (`web/`) and the API is FastAPI with SQLite (`api/`). Sig
 The gear button in the header opens the game settings: duration, which operations appear, and the
 number ranges. A game with the standard settings is ranked; any other is a custom game, which shows
 in the match history and activity but not in the record, averages or progress chart.
+The same window has a "Yadu mode" checkbox (classic mode in the code): a plain game screen, with the header hidden until it
+is pointed at.
 
 Groups and friends are written but switched off, with a flag in `web/lib/features.ts`.
 

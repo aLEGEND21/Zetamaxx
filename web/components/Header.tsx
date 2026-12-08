@@ -78,7 +78,7 @@ export function Header() {
   const { me } = useMe();
   const custom = !isStandard(useSettings());
   return (
-    <header className="border-b border-border bg-bg">
+    <header className="site-header border-b border-border bg-bg">
       <div className="mx-auto flex h-14 w-full max-w-content items-center justify-between gap-2 px-4">
         <Link href="/" className="nums flex items-center gap-2 text-base font-semibold tracking-tight">
           <Logo />

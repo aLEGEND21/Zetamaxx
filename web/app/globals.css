@@ -11,6 +11,11 @@
   /* The accent as text, or under white text: dark enough for 4.5:1 on the page and on white. */
   --accent-ink: #2563eb;
   --danger: #b42318;
+  /* For classic mode's game and end screens only, which follow fixed mockups: the band behind the
+     problem, the blue edge of the answer field and the links under the final score. */
+  --classic-band: #dddddd;
+  --classic-ring: #2058c3;
+  --classic-link: #1a43c4;
   /* One easing curve for every transition and animation. */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
@@ -27,6 +32,10 @@
   --color-danger: var(--danger);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-classic: Helvetica, Arial, sans-serif;
+  --color-classic-band: var(--classic-band);
+  --color-classic-ring: var(--classic-ring);
+  --color-classic-link: var(--classic-link);
   --radius-card: 12px;
   --container-content: 960px;
   --default-transition-timing-function: var(--ease);
@@ -73,6 +82,40 @@
 .nums {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Classic mode on the game screen (the game sets data-classic on <html> while it is up): the
+   header leaves the page and waits above the top edge until that edge is pointed at or the
+   header is reached with the keyboard; then it slides down over the clock and score.
+   Only where there is a pointer that can hover: on a touch screen the header stays put.
+
+   The header cannot be pointed at while it is above the window, so its ::after is the target:
+   a strip the header's size that moves the opposite way at the same pace, and so always sits
+   exactly where the header shows. */
+@media (hover: hover) {
+  html[data-classic] .site-header {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 20;
+    transform: translateY(-100%);
+    transition: transform 150ms var(--ease);
+  }
+
+  html[data-classic] .site-header::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform: translateY(100%);
+    transition: transform 150ms var(--ease);
+  }
+
+  html[data-classic] .site-header:hover,
+  html[data-classic] .site-header:focus-within,
+  html[data-classic] .site-header:hover::after,
+  html[data-classic] .site-header:focus-within::after {
+    transform: none;
+  }
 }
 
 @keyframes fade-in {
@@ -141,6 +184,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html[data-classic] .site-header,
+  html[data-classic] .site-header::after {
+    transition: none;
+  }
+
   .fade-in,
   .correct-flash,
   .label-in,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { readSettings, saveSettings } from "@/lib/prefs";
+import { readClassic, readSettings, saveClassic, saveSettings } from "@/lib/prefs";
 import { setSettingsOpen, useSettingsOpen } from "@/lib/settingsDialog";
 import {
   DURATIONS,
@@ -95,6 +95,32 @@ function RangeFields({
   );
 }
 
+/** The window's checkbox: the native one, restyled, with a drawn tick. */
+function Checkbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <span className="relative flex">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="peer h-[18px] w-[18px] appearance-none rounded-[5px] border border-border bg-surface transition-colors duration-150 checked:border-accent-ink checked:bg-accent-ink hover:border-muted checked:hover:border-accent-ink"
+      />
+      <svg
+        viewBox="0 0 18 18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 text-white opacity-0 peer-checked:opacity-100"
+      >
+        <path d="M4.75 9.5l2.75 2.75 5.75-6" />
+      </svg>
+    </span>
+  );
+}
+
 function CloseIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
@@ -107,6 +133,8 @@ function SettingsForm({ close }: { close: () => void }) {
   const toast = useToast();
   const saveButton = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState(() => cloneSettings(readSettings()));
+  // How the game screen looks. Not part of the game's settings, so it never makes a game custom.
+  const [classic, setClassic] = useState(readClassic);
   const problem = validateSettings(draft);
   const ranked = isStandard(draft);
   const update = (change: (next: GameSettings) => void) => {
@@ -121,9 +149,10 @@ function SettingsForm({ close }: { close: () => void }) {
         event.preventDefault();
         if (problem) return;
         saveSettings(draft);
+        saveClassic(classic);
         // On the game screen the new game is the confirmation; anywhere else, say so.
         if (window.location.pathname !== "/") toast("Saved for your next game");
-        close();
+        setSettingsOpen(false, true);
       }}
     >
       <div className="flex items-start justify-between gap-3 px-5 pt-5">
@@ -194,26 +223,7 @@ function SettingsForm({ close }: { close: () => void }) {
             return (
               <li key={row.op}>
                 <label className="flex w-fit items-center gap-2.5 text-sm font-medium">
-                  <span className="relative flex">
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      onChange={(event) => update((next) => (next.ops[row.op] = event.target.checked))}
-                      className="peer h-[18px] w-[18px] appearance-none rounded-[5px] border border-border bg-surface transition-colors duration-150 checked:border-accent-ink checked:bg-accent-ink hover:border-muted checked:hover:border-accent-ink"
-                    />
-                    <svg
-                      viewBox="0 0 18 18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 text-white opacity-0 peer-checked:opacity-100"
-                    >
-                      <path d="M4.75 9.5l2.75 2.75 5.75-6" />
-                    </svg>
-                  </span>
+                  <Checkbox checked={on} onChange={(checked) => update((next) => (next.ops[row.op] = checked))} />
                   {OP_LABELS[row.op]}
                 </label>
                 {/* The line under the name starts where the name does, not at the checkbox. */}
@@ -246,13 +256,21 @@ function SettingsForm({ close }: { close: () => void }) {
             );
           })}
         </ul>
-        {/* A mistake in the form shows on this line; it is always there, so nothing moves. */}
-        <p role="alert" className="mt-2 min-h-5 text-sm text-danger">
+        <p className="mb-2.5 mt-5 text-xs text-muted">Display</p>
+        <label className="flex w-fit items-center gap-2.5 text-sm font-medium">
+          <Checkbox checked={classic} onChange={setClassic} />
+          Yadu mode
+        </label>
+        <p className="mt-1.5 pl-7 text-xs text-muted">Zetamac game screen - you&apos;re welcome Yadu</p>
+
+        {/* A mistake in the form shows on this line, under everything and just above the buttons.
+            The line is always there, one line tall even when empty, so nothing moves. */}
+        <p role="alert" className="mt-3 min-h-5 text-sm text-danger">
           {problem}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-3 px-5 pb-5 pt-1">
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-3 px-5 pb-5 pt-3">
         {/* Only there when there is something to reset. */}
         {!ranked && (
           <button

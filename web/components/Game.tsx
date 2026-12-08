@@ -6,10 +6,10 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { GameEngine, type SolvedProblem } from "@/lib/engine";
 import { onLateEvent, submitFinish, type SaveOutcome } from "@/lib/pending";
-import { readSettings, useSettings } from "@/lib/prefs";
+import { readSettings, useClassic, useSettings } from "@/lib/prefs";
 import { prefetchTicket, requestTicket, takeReadyTicket, type Ticket } from "@/lib/session";
-import { isStandard, sameSettings, type GameSettings } from "@/lib/settings";
-import { useSettingsOpen } from "@/lib/settingsDialog";
+import { isStandard, type GameSettings } from "@/lib/settings";
+import { setSettingsOpen, settingsWereSaved, useSettingsOpen } from "@/lib/settingsDialog";
 import { digitsOnly, displaySeconds } from "@/lib/timer";
 import { BestBadge } from "./BestBadge";
 import { Button } from "./Button";
@@ -114,6 +114,7 @@ function SaveStatus({ save }: { save: SaveState }) {
 export function Game() {
   const settings = useSettings();
   const settingsOpen = useSettingsOpen();
+  const classic = useClassic();
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>(() => startingView(settings));
   const engineRef = useRef<GameEngine | null>(null);
@@ -126,8 +127,8 @@ export function Game() {
   const attemptRef = useRef(0);
   // Whether the results are up. A ref, because the settings window can open before the render that shows them.
   const finishedRef = useRef(false);
-  // Set while the settings window is open: whether it cut a game short, and the settings in use before it.
-  const beforeSettingsRef = useRef<{ playing: boolean; settings: GameSettings } | null>(null);
+  // Set while the settings window is open: whether it cut a game short.
+  const beforeSettingsRef = useRef<{ playing: boolean } | null>(null);
 
   function stopClock() {
     cancelAnimationFrame(frameRef.current);
@@ -254,19 +255,19 @@ export function Game() {
   });
 
   // A game cannot go on behind the settings window, so opening it drops the one in progress
-  // (like a restart, it leaves no trace). Closing it starts a new game if one was dropped or
-  // the settings changed; from the results with nothing changed, the results stay.
+  // (like a restart, it leaves no trace). Closing it starts a new game if one was dropped, and
+  // Save always does, so the answer field has focus again; cancelled from the results, the results stay.
   const settingsOpened = useEffectEvent(() => {
     const playing = !finishedRef.current;
     if (playing) dropGame();
-    beforeSettingsRef.current = { playing, settings: readSettings() };
+    beforeSettingsRef.current = { playing };
   });
   const settingsClosed = useEffectEvent(() => {
     const before = beforeSettingsRef.current;
     beforeSettingsRef.current = null;
     // Not from inside this effect: `start` may need to render at once, which React refuses here.
     if (!before) return;
-    if (before.playing || !sameSettings(before.settings, readSettings())) {
+    if (before.playing || settingsWereSaved()) {
       queueMicrotask(() => void start());
     } else {
       // The results stay. The browser hands focus back to the settings button; return it to
@@ -320,7 +321,131 @@ export function Game() {
     return () => dropGame();
   }, []);
 
+  // Classic mode: tell the page, so the header can step aside (globals.css).
+  useEffect(() => {
+    if (!classic) return;
+    document.documentElement.dataset.classic = "";
+    return () => {
+      delete document.documentElement.dataset.classic;
+    };
+  }, [classic]);
+
   const active = view.phase !== "finished";
+  const mode = isStandard(view.phase === "starting" ? settings : view.settings) ? "Ranked" : "Custom";
+
+  /** The answer field. The same field in both layouts; only its look differs. */
+  const answerInput = (className: string) => (
+    <input
+      ref={inputRef}
+      onInput={onInput}
+      onBlur={(event) => {
+        // Keep typing focus unless the player tabbed to Restart. Not in classic mode: there a click
+        // outside the field takes focus away, as in a plain web page, and a click on it gives it back.
+        if (classic) return;
+        if (event.relatedTarget !== restartRef.current && engineRef.current) {
+          requestAnimationFrame(() => engineRef.current && inputRef.current?.focus());
+        }
+      }}
+      autoFocus
+      inputMode="numeric"
+      pattern="[0-9]*"
+      autoComplete="off"
+      autoCorrect="off"
+      spellCheck={false}
+      aria-label="Answer"
+      data-testid="answer"
+      className={className}
+    />
+  );
+  const restartButton = (
+    <button
+      ref={restartRef}
+      type="button"
+      onClick={() => void start()}
+      aria-keyshortcuts="Escape"
+      className="mt-8 inline-flex items-center gap-2 rounded px-2 py-1 text-xs text-muted transition-colors hover:text-text"
+    >
+      Restart <kbd>Esc</kbd>
+    </button>
+  );
+  // Waiting for the server's seed: a placeholder the size of a problem, so nothing jumps.
+  const problemSkeleton = (
+    <span
+      aria-hidden="true"
+      data-testid="problem-skeleton"
+      className="inline-block h-[0.8em] w-[4.2em] animate-pulse rounded-lg bg-border/60 align-middle"
+    />
+  );
+
+  // Classic mode: the clock and the score in the top corners, and one band across the page. During
+  // a game the band holds the problem and a boxed answer field on a single line; afterwards it
+  // holds the score and two links, and nothing else (no save status, share button or answers).
+  //
+  // Both screens follow the owner's mockups, tuned by eye afterwards, which is why they have their
+  // own font, colours and sizes (the `classic` values in globals.css) instead of the app's: plain
+  // black Helvetica on white, 17px labels 16px from the edges, and a band whose top is 29% of the
+  // way down the window (the top row is 56px tall). The mockups show nothing else, so there is no
+  // Restart button (Escape still restarts) and the kind of game is there for screen readers only.
+  if (classic) {
+    const link = "cursor-pointer text-classic-link underline";
+    return (
+      <div className="flex w-full flex-1 flex-col bg-white font-classic text-black">
+        <div className="flex justify-between p-4 text-[17px] leading-6">
+          <span data-testid="timer">Seconds left: {view.seconds}</span>
+          <span>
+            <span className="sr-only" data-testid="mode">
+              {mode}
+            </span>
+            <span aria-live="polite" data-testid="score">
+              Score: {view.score}
+            </span>
+          </span>
+        </div>
+        {active ? (
+          <div className="mt-[calc(29vh-56px)] flex h-[72px] shrink-0 items-center justify-center bg-classic-band">
+            {/* `whitespace-pre` keeps the space after "=": that one space is the gap before the field. */}
+            <p className="relative top-[0.5px] whitespace-pre text-[26px] leading-none sm:text-[36px]" data-testid="problem">
+              {view.phase === "starting" ? problemSkeleton : view.display}
+              {" = "}
+            </p>
+            {/* The blue edge shows while the field has focus. It is drawn, not left to the browser's
+                focus ring, so it looks the same in every browser. Without focus the field has a thin
+                grey border, and one more pixel of padding so the digits do not move. */}
+            {answerInput(
+              "h-[44px] w-[120px] rounded-[3px] border border-muted bg-white px-[5px] text-[26px] leading-none outline-none focus:border-2 focus:border-classic-ring focus:px-1 focus:shadow-[0_0_0_1px_#fff] focus-visible:outline-none sm:h-[48px] sm:w-[184px] sm:text-[36px]",
+            )}
+          </div>
+        ) : (
+          // The band starts where the game's band did. Enter still plays again (the key handler above).
+          <section
+            aria-label="Results"
+            className="mt-[calc(29vh-56px)] shrink-0 bg-classic-band pb-[14px] pt-[24px] text-center"
+          >
+            <p className="text-[26px] leading-none sm:text-[36px]" data-testid="final-score">
+              Score: {view.score}
+            </p>
+            <p className="mt-[11px] text-[14px] leading-none">
+              <button
+                ref={playAgainRef}
+                type="button"
+                onClick={() => void start()}
+                aria-keyshortcuts="Enter"
+                data-testid="play-again"
+                className={link}
+              >
+                Try again
+              </button>{" "}
+              or{" "}
+              <button type="button" onClick={() => setSettingsOpen(true)} className={link}>
+                change settings
+              </button>
+              .
+            </p>
+          </section>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="relative mx-auto flex w-full max-w-content flex-1 flex-col px-4">
@@ -333,7 +458,7 @@ export function Game() {
               starts it follows the saved settings. Outside the live region, so it is not read out
               with every point. */}
           <span aria-hidden="true">·</span>
-          <span data-testid="mode">{isStandard(view.phase === "starting" ? settings : view.settings) ? "Ranked" : "Custom"}</span>
+          <span data-testid="mode">{mode}</span>
         </span>
         <span aria-label="Seconds left" data-testid="timer">
           {view.seconds}
@@ -359,16 +484,7 @@ export function Game() {
               className={`nums text-[40px] leading-tight sm:text-[64px] ${view.index > 0 ? "correct-flash" : ""}`}
               data-testid="problem"
             >
-              {view.phase === "starting" ? (
-                // Waiting for the server's seed: a placeholder the size of a problem, so nothing jumps.
-                <span
-                  aria-hidden="true"
-                  data-testid="problem-skeleton"
-                  className="inline-block h-[0.8em] w-[4.2em] animate-pulse rounded-lg bg-border/60 align-middle"
-                />
-              ) : (
-                view.display
-              )}
+              {view.phase === "starting" ? problemSkeleton : view.display}
             </p>
           ) : (
             <FinalScore score={view.score} attempted={view.save.state !== "empty"} />
@@ -378,34 +494,10 @@ export function Game() {
         <div className="flex min-h-0 w-full flex-[5] basis-0 flex-col items-center">
           {active ? (
             <div className="flex flex-col items-center gap-4 pt-4">
-              <input
-                ref={inputRef}
-                onInput={onInput}
-                onBlur={(event) => {
-                  // Keep typing focus unless the player tabbed to Restart.
-                  if (event.relatedTarget !== restartRef.current && engineRef.current) {
-                    requestAnimationFrame(() => engineRef.current && inputRef.current?.focus());
-                  }
-                }}
-                autoFocus
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-label="Answer"
-                data-testid="answer"
-                className="nums w-56 border-b border-border bg-transparent pb-1 text-center text-[40px] leading-tight outline-none focus:border-text focus-visible:outline-none sm:w-72 sm:text-[64px]"
-              />
-              <button
-                ref={restartRef}
-                type="button"
-                onClick={() => void start()}
-                aria-keyshortcuts="Escape"
-                className="mt-8 inline-flex items-center gap-2 rounded px-2 py-1 text-xs text-muted transition-colors hover:text-text"
-              >
-                Restart <kbd>Esc</kbd>
-              </button>
+              {answerInput(
+                "nums w-56 border-b border-border bg-transparent pb-1 text-center text-[40px] leading-tight outline-none focus:border-text focus-visible:outline-none sm:w-72 sm:text-[64px]",
+              )}
+              {restartButton}
             </div>
           ) : (
             <div className="fade-in w-full max-w-xl pb-10 pt-2">

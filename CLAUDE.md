@@ -75,9 +75,31 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
   for them, and the share text gives only the score and says it was a custom game.
 - In the match history and on a result, a custom game is labelled just "Custom"; its length and
   ranges are in a tooltip on that word (`components/CustomLabel.tsx`: hover, or a tap on a phone).
-- The game's top bar always says "Ranked" or "Custom" next to the score: before, during and after a game.
+- The game's top bar always says "Ranked" or "Custom" next to the score: before, during and after a
+  game. The one exception is classic mode during a game, where it is there for screen readers only.
+- **Classic mode** (a checkbox in the settings window, labelled "Yadu mode" there, kept in `localStorage` under its own key,
+  `zetamaxx.classic`) changes only how the game screen and its end screen look: the clock and
+  score in the top corners and a band across the page, holding the problem and a boxed answer
+  field on one line during a game and the score afterwards. It is not part of the game's settings, is never sent to the server and never makes a
+  game custom. While it is on, `Game` sets `data-classic` on `<html>`, and `globals.css` takes
+  the header out of the page until the top edge is hovered or the header is focused; it then
+  slides down from the top, over the clock and score (only where a pointer can hover; on a touch
+  screen the header stays). Other pages, and the results page of a saved game, are unchanged.
+  - That screen copies the owner's mockup (sizes then tuned by the owner), so the Design section
+    does not apply to it: black Helvetica on white (`font-classic`, no mono digits), "Seconds left: N"
+    and "Score: N" at 17px, 16px from the edges, a `#ddd` band 72px tall whose top is 29% of the way
+    down the window, the problem at 36px and a 184×48 answer field with a 2px blue edge (`--classic-band`, `--classic-ring`). Nothing
+    else is on it: no mode label and no Restart button (Escape still restarts). Unlike the normal
+    screen, the answer field does not take focus back: a click outside it removes focus (the blue
+    edge becomes a thin grey border) and a click on it, or a new game, gives it back. Do not restyle it
+    to match the rest of the app.
+  - Its end screen is from a second mockup: the same top row, and in the band "Score: N" at the
+    problem's size over a 14px line, "Try again or change settings.", whose two links
+    (`--classic-link`) start a game and open the settings window. It deliberately shows nothing
+    else: no save status, sign-up prompt, record badge, share button or list of answers. The game
+    is still saved as usual, and Enter still plays again.
 - Opening the settings window drops a game in progress (no trace, like a restart); closing it starts
-  a new game if one was dropped or the settings changed.
+  a new game if one was dropped, and Save always starts one (cancelling on the results keeps them).
 
 **Time and dates:**
 - Timestamps are UTC, stored through the `UTCDateTime` type, always timezone-aware. Never call

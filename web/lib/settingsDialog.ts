@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 
 let open = false;
+let saved = false;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -13,10 +14,17 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function setSettingsOpen(next: boolean): void {
+/** Opens or closes the window. `withSave` marks a close that came from the Save button. */
+export function setSettingsOpen(next: boolean, withSave = false): void {
   if (open === next) return;
   open = next;
+  saved = !next && withSave;
   listeners.forEach((listener) => listener());
+}
+
+/** Whether the window was last closed with Save, rather than cancelled. */
+export function settingsWereSaved(): boolean {
+  return saved;
 }
 
 export function useSettingsOpen(): boolean {
