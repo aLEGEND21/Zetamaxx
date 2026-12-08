@@ -9,7 +9,7 @@ from app.db import SessionLocal
 from app.game.settings import STANDARD
 from app.models import Game, GameStart
 from tests.conftest import auth
-from tests.helpers import add_game, finish, play, solved, start, utc
+from tests.helpers import add_game, finish, play, post_raw, solved, start, utc
 
 CUSTOM = {
     "duration": 30,
@@ -233,6 +233,38 @@ async def test_game_cannot_be_submitted_before_it_could_have_been_played(client,
     clock.shift(5)  # five seconds after starting...
     r = await finish(client, started, solved(started["seed"], STANDARD, 40, ms=2000), alice)  # ...80s of solving
     await expect_rejected(r, "too_fast")
+
+
+async def test_game_cannot_be_finished_while_its_clock_is_still_running(client, make_user, clock):
+    alice = await make_user("alice")
+    # One quick answer, sent at once: the timings add up, but a 120-second game has not ended.
+    for waited in (0, 60, 117):
+        started = await start(client, alice)
+        clock.shift(waited)
+        r = await finish(client, started, solved(started["seed"], STANDARD, 1, ms=150), alice)
+        await expect_rejected(r, "too_early")
+    # A client whose clock runs a touch fast is still let through.
+    started = await start(client, alice)
+    clock.shift(119)
+    assert (await finish(client, started, solved(started["seed"], STANDARD, 1, ms=2000), alice)).status_code == 200
+
+
+async def test_oversized_or_unstorable_input_is_refused_cleanly(client, make_user, clock):
+    alice = await make_user("alice")
+    started = await start(client, alice)
+    clock.shift(120)
+    one = solved(started["seed"], STANDARD, 1, ms=2000)[0]
+    for body in (
+        {"start_id": started["start_id"], "problems": [one] * 2001},  # more problems than any game holds
+        {"start_id": "\ud800", "problems": [one]},  # a lone surrogate cannot be stored or looked up
+        {"start_id": "x" * 65, "problems": [one]},
+    ):
+        r = await post_raw(client, "/api/games/finish", body, alice)
+        assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error"), r.text
+    r = await post_raw(client, "/api/games/claim", {"start_id": "\ud800"}, alice)
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error")
+    # The start itself was not touched by any of that.
+    assert (await finish(client, started, [one], alice)).status_code == 200
 
 
 async def test_superhuman_answers(client, make_user, clock):
@@ -462,6 +494,15 @@ async def test_history_sort_rejects_bad_input(client, make_user):
     for sort, cursor in (("score_desc", by_time), ("newest", by_score), ("oldest", by_score)):
         r = await client.get("/api/games", params={"sort": sort, "cursor": cursor}, headers=auth(alice))
         assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_cursor"), sort
+    # A made-up cursor with a score no database column could hold is refused the same way.
+    for sort in ("score_desc", "score_asc"):
+        for score in ("99999999999999999999999", "-1"):
+            cursor = f"{score}~2026-06-15T16:00:00.000000Z~x"
+            r = await client.get("/api/games", params={"sort": sort, "cursor": cursor}, headers=auth(alice))
+            assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_cursor"), (sort, score)
+    # Every game summary carries the moment it finished, in UTC.
+    listed = (await client.get("/api/games", params={"limit": 1}, headers=auth(alice))).json()["items"][0]
+    assert listed["finished_at"] == "2026-06-01T14:00:00Z"
 
 
 async def test_history_filters(client, make_user):

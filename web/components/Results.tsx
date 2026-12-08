@@ -19,12 +19,12 @@ type Props = {
   actions?: ReactNode;
 };
 
-/** The line above the score that names the mode: "Standard · 120s", or "Custom" with that
+/** The line above the score that names the mode: "Ranked · 120s", or "Custom" with that
  *  game's settings behind it. */
 export function ResultsMode({ settings }: Pick<Props, "settings">) {
   return (
     <p className="text-sm text-muted">
-      {isStandard(settings) ? "Standard · 120s" : <CustomLabel settings={settings} focusable />}
+      {isStandard(settings) ? "Ranked · 120s" : <CustomLabel settings={settings} focusable />}
     </p>
   );
 }

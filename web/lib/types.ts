@@ -17,6 +17,8 @@ export type GameSummary = {
   settings_hash: string;
   settings: GameSettings;
   avg_ms: Record<Op, number | null>;
+  /** The moment it finished, in UTC, e.g. "2026-11-25T03:41:05Z". */
+  finished_at: string;
   /** Wall-clock time in the player's own timezone, e.g. "2026-11-24T22:41:05". */
   local_finished_at: string;
   local_date: string;
@@ -78,5 +80,9 @@ export type InvitePreview = {
   already_member: boolean;
 };
 
-export type FriendEntry = { user: UserBrief; pb: number | null; last_played: string | null };
-export type Friends = { friends: FriendEntry[]; incoming: { user: UserBrief }[]; outgoing: { user: UserBrief }[] };
+/** A player with their record (ranked games) and the moment of their last game, in UTC. */
+export type FriendEntry = { user: UserBrief; pb: number | null; last_played_at: string | null };
+export type PlayerSearch = { users: UserBrief[] };
+/** A pending friend request and the moment it was sent, in UTC. */
+export type FriendRequest = { user: UserBrief; requested_at: string };
+export type Friends = { me: FriendEntry; friends: FriendEntry[]; incoming: FriendRequest[]; outgoing: FriendRequest[] };

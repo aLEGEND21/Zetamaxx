@@ -24,7 +24,14 @@ from app.schemas.game import (
     StartOut,
 )
 from app.services.localtime import local_fields
-from app.services.validation import MIN_HUMAN_MS, Rejected, Validated, op_averages, validate_submission
+from app.services.validation import (
+    MAX_PROBLEMS,
+    MIN_HUMAN_MS,
+    Rejected,
+    Validated,
+    op_averages,
+    validate_submission,
+)
 from app.services.visibility import sees_names
 
 router = APIRouter(prefix="/api/games", tags=["games"])
@@ -199,6 +206,8 @@ def _decode_cursor(cursor: str, sort: GameSort) -> tuple[int, datetime, str]:
         if sort in SCORE_SORTS:
             head, cursor = cursor.split("~", 1)
             score = int(head)
+            if not 0 <= score <= MAX_PROBLEMS:  # no game has such a score, and SQLite cannot hold a huge one
+                raise ValueError(head)
         stamp, game_id = cursor.split("~", 1)
         return score, datetime.strptime(stamp, ISO_FORMAT).replace(tzinfo=UTC), game_id
     except ValueError as exc:

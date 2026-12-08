@@ -3,21 +3,15 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Avatar } from "@/components/Avatar";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { PROGRESS_RANGES, ProgressLegend } from "@/components/charts/ProgressChart";
-import { FriendButton } from "@/components/FriendButton";
-import { GameList } from "@/components/GameList";
-import { ProfileSkeleton, Skeleton } from "@/components/Skeleton";
-import { Card, EmptyState, ErrorNote, PageShell, Segmented } from "@/components/ui";
-import { displayName } from "@/components/UserLink";
-import { ApiError, api, errorMessage } from "@/lib/api";
-import { formatLocalDateTime, formatScore, signed } from "@/lib/format";
-import { SOCIAL } from "@/lib/features";
-import { useMe } from "@/lib/hooks";
-import type { Activity, GameSort, ProgressRange, Series, Stats } from "@/lib/types";
+import { useProfile } from "@/components/ProfileLayout";
+import { ProfileOverviewSkeleton, Skeleton } from "@/components/Skeleton";
+import { Card, EmptyState, ErrorNote, Segmented } from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
+import { formatScore, signed } from "@/lib/format";
+import type { Activity, ProgressRange, Series } from "@/lib/types";
 
 // Chart code loads after the page shell, so the profile header appears immediately.
 const ProgressChart = dynamic(() => import("@/components/charts/ProgressChart").then((m) => m.ProgressChart), {
@@ -62,9 +56,14 @@ function Charts({ username }: { username: string }) {
         {series.isPending ? (
           <Skeleton className="h-64" />
         ) : series.isError ? (
-          <ErrorNote>{errorMessage(series.error)}</ErrorNote>
+          // As tall as the chart, like the empty state below: the card keeps its size whatever the range holds.
+          <div className="flex h-64 items-center justify-center">
+            <ErrorNote>{errorMessage(series.error)}</ErrorNote>
+          </div>
         ) : series.data.points.length === 0 ? (
-          <EmptyState>{range === "games" ? "No ranked games yet" : "No ranked games in this period"}</EmptyState>
+          <div className="flex h-64 items-center justify-center">
+            <EmptyState>{range === "games" ? "No ranked games yet" : "No ranked games in this period"}</EmptyState>
+          </div>
         ) : (
           <div className={series.isPlaceholderData ? "opacity-60 transition-opacity" : "transition-opacity"}>
             <ProgressChart series={series.data} />
@@ -85,119 +84,51 @@ function Charts({ username }: { username: string }) {
   );
 }
 
-const SORT_OPTIONS: readonly { value: GameSort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-  { value: "score_desc", label: "Highest ranked score" },
-  { value: "score_asc", label: "Lowest ranked score" },
-];
-
-/** Every game, ranked and custom, by date. Sorting by score leaves the custom games out: their
- *  scores depend on their settings, so they do not compare. */
-function RecentGames({ username }: { username: string }) {
-  const [sort, setSort] = useState<GameSort>("newest");
-  const byScore = sort === "score_desc" || sort === "score_asc";
-  return (
-    <Card
-      title="Recent games"
-      aside={
-        <select
-          aria-label="Sort games"
-          value={sort}
-          onChange={(event) => setSort(event.target.value as GameSort)}
-          className="h-8 rounded-lg border border-border bg-surface px-2 text-xs"
-        >
-          {SORT_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      }
-    >
-      <GameList path={`/games?user=${username}&sort=${sort}${byScore ? "&ranked=true" : ""}`} empty={byScore ? "No ranked games yet" : "No games yet"} />
-    </Card>
-  );
-}
-
+/** The profile's first page: the player's numbers and charts. The header and tabs above it
+ *  come from the layout (components/ProfileLayout.tsx). */
 export function ProfileView() {
-  const { username } = useParams<{ username: string }>();
-  const { me, isSignedIn } = useMe();
-  const overview = useQuery({ queryKey: ["stats", username], queryFn: () => api<Stats>(`/users/${username}/stats`) });
-
-  if (overview.isPending) return <ProfileSkeleton />;
-  if (overview.isError) {
-    const missing = overview.error instanceof ApiError && overview.error.status === 404;
-    return (
-      <PageShell>
-        <div className="mx-auto max-w-md py-16 text-center">
-          <h1 className="text-xl font-semibold">{missing ? "No such player" : "Couldn't load this profile"}</h1>
-          <p className="mt-2 text-sm text-muted">{missing ? `Nobody here is called “${username}”` : errorMessage(overview.error)}</p>
-        </div>
-      </PageShell>
-    );
-  }
-
-  const stats = overview.data;
+  const profile = useProfile().stats;
+  if (profile.isPending) return <ProfileOverviewSkeleton />;
+  if (profile.isError) return null; // the header above says what went wrong
+  const stats = profile.data;
   const user = stats.user;
-  const header = (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-4">
-        <Avatar user={user} size={64} />
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{displayName(user)}</h1>
-          <p className="truncate text-sm text-muted">
-            @{user.username}
-            {stats.last_played && ` · last played ${formatLocalDateTime(stats.last_played)}`}
-          </p>
-        </div>
-      </div>
-      {SOCIAL && !stats.is_self && isSignedIn && me && <FriendButton username={user.username} />}
-    </div>
-  );
 
   return (
-    <PageShell>
-      {header}
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Tile label="Personal record" value={formatScore(stats.pb)} note={`${stats.games} ranked ${stats.games === 1 ? "game" : "games"}`} />
-          <Tile label="Recent average" value={formatScore(stats.recent_avg, 1)} note="last 10 ranked games" />
-          <Tile
-            label="Streak"
-            value={`${stats.streak}`}
-            note={stats.streak === 1 ? "day in a row" : "days in a row"}
-          />
-          <Tile
-            label="Improvement"
-            value={stats.improvement == null ? "–" : signed(stats.improvement)}
-            note="recent average vs 30 days ago"
-          />
-        </div>
-
-        {stats.total_games === 0 ? (
-          <Card>
-            <EmptyState>
-              {stats.is_self ? (
-                <>
-                  No games yet.{" "}
-                  <Link href="/" className="text-accent-ink underline-offset-2 hover:underline">
-                    Play your first one
-                  </Link>
-                  .
-                </>
-              ) : (
-                "No games yet"
-              )}
-            </EmptyState>
-          </Card>
-        ) : (
-          <>
-            <Charts username={user.username} />
-            <RecentGames username={user.username} />
-          </>
-        )}
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Tile label="Personal record" value={formatScore(stats.pb)} note={`${stats.games} ranked ${stats.games === 1 ? "game" : "games"}`} />
+        <Tile label="Recent average" value={formatScore(stats.recent_avg, 1)} note="last 10 ranked games" />
+        <Tile
+          label="Streak"
+          value={`${stats.streak}`}
+          note={stats.streak === 1 ? "day in a row" : "days in a row"}
+        />
+        <Tile
+          label="Improvement"
+          value={stats.improvement == null ? "–" : signed(stats.improvement)}
+          note="vs 30 days ago"
+        />
       </div>
-    </PageShell>
+
+      {stats.total_games === 0 ? (
+        <Card>
+          <EmptyState>
+            {stats.is_self ? (
+              <>
+                No games yet.{" "}
+                <Link href="/" className="text-accent-ink underline-offset-2 hover:underline">
+                  Play your first one
+                </Link>
+                .
+              </>
+            ) : (
+              "No games yet"
+            )}
+          </EmptyState>
+        </Card>
+      ) : (
+        <Charts username={user.username} />
+      )}
+    </div>
   );
 }

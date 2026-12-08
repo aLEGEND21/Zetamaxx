@@ -6,6 +6,11 @@ from pydantic import BaseModel, Field
 from app.game.settings import GameSettings
 from app.models.game import Game
 from app.schemas.user import UserBrief
+from app.services.validation import MAX_PROBLEMS
+
+# A start id as the server issues it: short and plain. Anything else is refused before it
+# reaches the database (a lone surrogate in a JSON string cannot even be stored).
+StartId = Field(min_length=1, max_length=64, pattern=r"^[\x20-\x7e]+$")
 
 
 class StartIn(BaseModel):
@@ -24,18 +29,19 @@ class ProblemIn(BaseModel):
     op: Literal["add", "sub", "mul", "div"]
     a: int
     b: int
-    ms: int = Field(ge=0)
+    ms: int = Field(ge=0, le=3_600_000)
 
 
 class FinishIn(BaseModel):
     """Anything else the client sends (a score, for instance) is ignored."""
 
-    start_id: str
-    problems: list[ProblemIn]
+    start_id: str = StartId
+    # Bounded here so an oversized body is refused before every item in it is built.
+    problems: list[ProblemIn] = Field(max_length=MAX_PROBLEMS)
 
 
 class ClaimIn(BaseModel):
-    start_id: str
+    start_id: str = StartId
 
 
 class GameSummary(BaseModel):
@@ -47,6 +53,7 @@ class GameSummary(BaseModel):
     settings_hash: str
     settings: dict
     avg_ms: dict[str, int | None]
+    finished_at: datetime  # UTC: the moment itself, for "2 hours ago"
     local_finished_at: str
     local_date: str
 
@@ -78,6 +85,7 @@ def _summary_fields(game: Game, named: bool) -> dict:
             "mul": game.avg_ms_mul,
             "div": game.avg_ms_div,
         },
+        "finished_at": game.finished_at,
         "local_finished_at": game.local_finished_at,
         "local_date": game.local_date,
     }

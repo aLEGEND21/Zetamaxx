@@ -50,7 +50,9 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
 - The server issues the seed and start time; the score is counted by the server, never taken from
   the client.
 - A game is saved only if it arrives within 30 seconds of when it should have ended. There is no
-  late path. For that reason the client uses a prefetched start only if it is under 20 seconds old.
+  late path. Nor an early one: a game that arrives more than 2 seconds before its clock could
+  have run out is rejected (`too_early`); the client's clock starts only once the start has
+  arrived, so an honest game is never early. For that reason the client uses a prefetched start only if it is under 20 seconds old.
 - Restarted or abandoned games leave no trace. A rejected submission deletes its start row, and
   unused starts are pruned after 16 minutes.
 - A game with no answers counts as abandoned: the client does not send it and the server rejects it.
@@ -113,10 +115,48 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
 - Backend tests run with `TZ=Asia/Tokyo` to catch mistakes here.
 - Frontend: never pass a `YYYY-MM-DD` string to `new Date()` (it shifts a day in US timezones). Use
   the day-number helpers in `web/lib/dates.ts`.
+- The one place the viewer's own clock is used is the friends page: "active 2w ago", when a
+  request was sent and the feed's dates and times come from the UTC moments (`finished_at` on a game, `last_played_at` on a friend, `requested_at` on a request) read in
+  the viewer's zone (`viewerLocal`, `formatAgo` in `web/lib/format.ts`). Everything about a single
+  player's history still uses the stored local date and time.
+
+**What is cached belongs to the session:** when the signed-in player changes on a tab (sign-out,
+or someone else signing in), `SessionCache` in `web/components/Providers.tsx` resets every query,
+so nothing fetched for one player is shown to the next.
 
 **Who can see what** (`api/app/services/visibility.py`): everyone, signed in or not, sees every
 player's stats and games. A player's full name is shown to signed-in viewers only; a guest gets the
 username (`UserBrief.of(user, named=False)`).
+
+**Profile and friends:** a profile is three pages under one layout (`app/u/[username]/layout.tsx`,
+`components/ProfileLayout.tsx`: the header and the tabs). `/u/{username}` is the overview (tiles and
+charts), `/u/{username}/games` the match history and `/u/{username}/friends` the player's friends,
+each with its own view in `components/views/`. The friends page is on a player's own profile only:
+nobody sees anyone else's friends list (anyone else who opens that address is sent to the
+overview, a signed-out visitor before the profile has even loaded), and there is no `/friends` page. People are found by part of their username
+(`GET /api/friends/search`, signed-in only, eight results at most) and added from the results; other
+profiles show the friend button in the header. Friendship unlocks nothing: it only fills the
+friends list and the feed of friends' ranked games.
+- The friends page has three cards. On the left, each as tall as what is in it: "Friend
+  leaderboard" first (the player and their friends by record, the player's own entry coming from
+  `me` in `GET /api/friends`), then "Friend requests", which is always there, requests or not,
+  split into "Incoming" and "Outgoing" (newest first, each with when it was sent; a tinted check
+  accepts, a grey cross declines or cancels). Its heading holds the search field; the results
+  list is exactly as wide as the field (so the buttons in it are the small accent-coloured form,
+  `FriendButton compact`), and sending a request empties the field. Each friend's row on the
+  leaderboard ends with a three-dot menu whose one item removes them; the record sits just left
+  of it. A player with no friends has no rank on their own row, and a dashed "Add a friend to
+  compare" row under it that focuses the search field. "Recent games" is the feed, in its own
+  column. No card has rules between its rows: spacing separates them.
+- The feed is every ranked game by every friend, newest first, one to a line like a player's
+  match history (`FriendFeed.tsx`): the player, the date and time on the viewer's clock, the
+  score. Nothing is grouped or folded. On a wide screen the feed's card ends
+  where the window does, whatever is beside it, and holds as many games as fit: twenty at most,
+  never fewer than three. On a narrow screen it shows ten. "Show more" sits at the foot of the
+  card, adds ten at a time and lets the card run on down the page without changing the cards
+  beside it. While loading, the feed's card and the games page fill the window's height
+  (`SkeletonRows`, `CARD_FILL` in `Skeleton.tsx`). A game whose score matches the friend's record
+  wears the crown.
 
 **Database:**
 - SQLite with one writer: uvicorn always runs with exactly one worker, in dev and in Docker.
@@ -128,7 +168,7 @@ username (`UserBrief.of(user, named=False)`).
   stamped with a migration the running code does not know.)
 
 **API conventions:**
-- Errors are `{"error": {"code", "message"}}`.
+- Errors are `{"error": {"code", "message"}}`, an unexpected failure included (500, `internal`).
 - Mutating requests need the header `X-Requested-With: fetch` (`web/lib/api.ts` adds it).
 - Response shapes are mirrored by hand in `web/lib/types.ts`; update both sides together.
 
@@ -155,8 +195,8 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
 
 - Read the relevant guide in `web/node_modules/next/dist/docs/` before using a Next API; this
   version differs from older ones (`web/AGENTS.md`).
-- The middleware file is `web/proxy.ts`. It redirects signed-out visitors away from `/friends` and
-  `/groups`. Do not move that check into a layout: it breaks Next's development validation.
+- The middleware file is `web/proxy.ts`. It redirects signed-out visitors away from `/groups`.
+  Do not move that check into a layout: it breaks Next's development validation.
   There is no settings page: game settings are a window opened from the header
   (`components/SettingsDialog.tsx`), and account details are in Clerk's "Manage account" window
   under the avatar.
@@ -185,10 +225,11 @@ Enter on the results plays again.
 
 ## Scope
 
-- **Switched off in the UI:** `web/lib/features.ts` has `SOCIAL` (friends, groups, invite links),
-  currently `false`. The code and the API for it are intact; the flag hides the nav links, controls
-  and pages (which return 404). Keep new UI for it behind the same flag. `CUSTOM_MODE` (custom
-  games) is `true`; switched off, it hides the settings button and every game is the standard one.
+- **Switched off in the UI:** `web/lib/features.ts` has `GROUPS` (groups and invite links),
+  currently `false`. The code and the API for it are intact; the flag hides the nav link and the
+  pages (which return 404). Keep new UI for it behind the same flag. `FRIENDS` is `true`; switched
+  off, it hides the friends page and tab and the friend button. `CUSTOM_MODE` (custom games) is `true`;
+  switched off, it hides the settings button and every game is the standard one.
 - Ask before adding a feature. Prefer simple, readable code; no state library beyond TanStack Query.
 - Left out on purpose: real-time races, a daily challenge, a weak-spot drill mode, a global
   leaderboard, Clerk webhooks, dark mode, native mobile apps.

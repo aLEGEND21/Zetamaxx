@@ -43,3 +43,8 @@ def register_error_handlers(app: FastAPI) -> None:
         where = ".".join(str(p) for p in first.get("loc", []) if p != "body")
         message = first.get("msg", "Invalid request")
         return error_response(422, "validation_error", f"{where}: {message}" if where else message)
+
+    @app.exception_handler(Exception)
+    async def _unexpected(_: Request, exc: Exception):
+        # Anything unforeseen still answers in the API's shape. The server logs the traceback itself.
+        return error_response(500, "internal", "Something went wrong on the server")

@@ -15,7 +15,11 @@ export function useFriendActions() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const options = {
-    onSuccess: () => queryClient.invalidateQueries(),
+    // Not returned: the action is finished when the server has answered. Waiting for every list
+    // to reload as well would keep the buttons busy and hold back whatever runs afterwards.
+    onSuccess: () => {
+      void queryClient.invalidateQueries();
+    },
     onError: (error: unknown) => toast(errorMessage(error), "error"),
   };
   const request = useMutation({
@@ -34,30 +38,67 @@ export function useFriendActions() {
   return { request, accept, remove };
 }
 
-/** The one friendship action that makes sense for this user right now. */
-export function FriendButton({ username }: { username: string }) {
+function PlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+      <path d="M7 2.5v9M2.5 7h9" />
+    </svg>
+  );
+}
+
+export function CheckIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m2.5 7.5 3 3 6-7" />
+    </svg>
+  );
+}
+
+// The compact form: a small word in the accent colour (or grey, to take something back), for a
+// row of a list where a full button would outweigh the name beside it.
+const COMPACT = "inline-flex h-7 items-center gap-1 rounded-md px-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+export const COMPACT_ACCENT = `${COMPACT} text-accent-ink hover:bg-accent/10`;
+export const COMPACT_QUIET = `${COMPACT} text-muted hover:bg-border/40 hover:text-text`;
+
+/** The one friendship action that makes sense for this user right now. `compact` is the small
+ *  form used in the search results; `onRequested` runs once a request to this player has gone out. */
+export function FriendButton({ username, compact = false, onRequested }: { username: string; compact?: boolean; onRequested?: () => void }) {
   const friends = useFriends();
   const { request, accept, remove } = useFriendActions();
   if (!friends.data) return null;
 
   const has = (list: { user: { username: string } }[]) => list.some((entry) => entry.user.username === username);
-  if (has(friends.data.friends)) return <span className="text-sm text-muted">Friends</span>;
+  if (has(friends.data.friends)) return <span className={`text-sm text-muted ${compact ? "px-2" : ""}`}>Friends</span>;
   if (has(friends.data.incoming)) {
-    return (
+    return compact ? (
+      <button type="button" aria-label={`Accept ${username}'s friend request`} disabled={accept.isPending} onClick={() => accept.mutate(username)} className={COMPACT_ACCENT}>
+        <CheckIcon />
+        Accept
+      </button>
+    ) : (
       <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate(username)}>
         Accept friend request
       </Button>
     );
   }
   if (has(friends.data.outgoing)) {
-    return (
+    return compact ? (
+      <button type="button" aria-label={`Cancel the request to ${username}`} disabled={remove.isPending} onClick={() => remove.mutate(username)} className={COMPACT_QUIET}>
+        Cancel
+      </button>
+    ) : (
       <Button disabled={remove.isPending} onClick={() => remove.mutate(username)}>
         Cancel request
       </Button>
     );
   }
-  return (
-    <Button variant="primary" disabled={request.isPending} onClick={() => request.mutate(username)}>
+  return compact ? (
+    <button type="button" aria-label={`Add ${username} as a friend`} disabled={request.isPending} onClick={() => request.mutate(username, { onSuccess: onRequested })} className={COMPACT_ACCENT}>
+      <PlusIcon />
+      Add
+    </button>
+  ) : (
+    <Button variant="primary" disabled={request.isPending} onClick={() => request.mutate(username, { onSuccess: onRequested })}>
       Add friend
     </Button>
   );

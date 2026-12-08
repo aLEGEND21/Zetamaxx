@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api } from "@/lib/api";
@@ -42,6 +43,22 @@ function TimezoneSync() {
       .catch(() => {});
   }, [userId, stored, isSet, queryClient]);
 
+  return null;
+}
+
+/** What is cached was fetched for whoever was signed in at the time: "is this your profile",
+ *  your friends, your requests. When that changes on this tab (signing out, or someone else
+ *  signing in) all of it is dropped and fetched again, so the next person never sees it. */
+function SessionCache() {
+  const { isLoaded, userId } = useAuth();
+  const queryClient = useQueryClient();
+  const last = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!isLoaded) return;
+    const current = userId ?? null;
+    if (last.current !== undefined && last.current !== current) void queryClient.resetQueries();
+    last.current = current;
+  }, [isLoaded, userId, queryClient]);
   return null;
 }
 
@@ -93,6 +110,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
+        <SessionCache />
         <TimezoneSync />
         <PendingSync />
         {children}

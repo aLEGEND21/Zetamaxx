@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { accountButtonAppearance } from "@/lib/clerkAppearance";
-import { CUSTOM_MODE, SOCIAL } from "@/lib/features";
+import { CUSTOM_MODE, GROUPS } from "@/lib/features";
 import { useMe } from "@/lib/hooks";
 import { useSettings } from "@/lib/prefs";
 import { isStandard } from "@/lib/settings";
@@ -86,8 +86,7 @@ export function Header() {
         </Link>
         <nav className="flex items-center gap-0.5 text-sm" aria-label="Main">
           <Show when="signed-in">
-            {SOCIAL && <NavLink href="/friends">Friends</NavLink>}
-            {SOCIAL && <NavLink href="/groups">Groups</NavLink>}
+            {GROUPS && <NavLink href="/groups">Groups</NavLink>}
           </Show>
           {CUSTOM_MODE && (
             <button

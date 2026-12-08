@@ -11,6 +11,7 @@ from app.game.generator import generate_sequence
 from app.game.settings import OPS
 
 SUM_TOLERANCE_MS = 2_000  # slack on the client's own timings
+EARLY_TOLERANCE_MS = 2_000  # a client's clock may run a little ahead of the server's
 DEADLINE_GRACE_MS = 30_000  # the game must arrive within this long after it should end
 MIN_HUMAN_MS = 150  # nobody answers a two-digit problem faster
 MAX_FAST_FRACTION = 0.10  # more than this share of sub-150ms answers is rejected
@@ -59,6 +60,11 @@ def validate_submission(
         raise Rejected("time_exceeded", "Solve times add up to more than the game's duration")
     if elapsed_ms < total_ms - SUM_TOLERANCE_MS:
         raise Rejected("too_fast", "This game was submitted before it could have been played")
+    # The client sends a game only when its clock has run out, so one that arrives while the
+    # server's clock is still running was not played: without this, a loop of start-and-finish
+    # could save any number of games a second.
+    if elapsed_ms < duration_ms - EARLY_TOLERANCE_MS:
+        raise Rejected("too_early", "This game was submitted before its time ran out")
 
     fast = sum(1 for p in problems if p["ms"] < MIN_HUMAN_MS)
     if fast / len(problems) > MAX_FAST_FRACTION:

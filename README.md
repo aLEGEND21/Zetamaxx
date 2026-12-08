@@ -12,7 +12,11 @@ in the match history and activity but not in the record, averages or progress ch
 The same window has a "Yadu mode" checkbox (classic mode in the code): a plain game screen, with the header hidden until it
 is pointed at.
 
-Groups and friends are written but switched off, with a flag in `web/lib/features.ts`.
+A profile has Overview and Games pages, and on your own profile a Friends page: search for players
+by username, send and answer friend requests, see how your record ranks among your friends', and
+follow their recent ranked games.
+
+Groups are written but switched off, with a flag in `web/lib/features.ts`.
 
 ## Run it locally
 

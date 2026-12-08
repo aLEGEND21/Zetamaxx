@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import optional_user, require_user
@@ -182,10 +183,15 @@ async def preview_invite(
 @router.post("/invites/{code}/join")
 async def join_group(code: str, user: User = Depends(require_user), session: AsyncSession = Depends(get_session)):
     group = await _group_by_code(session, code)
-    if await _membership(session, group.id, user.id) is None:
-        session.add(GroupMember(group_id=group.id, user_id=user.id, role="member"))
-        await session.commit()
-    return {"group_id": group.id}
+    group_id = group.id  # read now: a rollback below would expire the row
+    if await _membership(session, group_id, user.id) is None:
+        session.add(GroupMember(group_id=group_id, user_id=user.id, role="member"))
+        try:
+            await session.commit()
+        except IntegrityError:
+            # Joined a moment ago by the same player (a double click, a second tab): already a member.
+            await session.rollback()
+    return {"group_id": group_id}
 
 
 @router.post("/groups/{group_id}/invite/regenerate")

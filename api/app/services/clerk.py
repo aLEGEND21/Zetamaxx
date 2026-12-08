@@ -1,5 +1,6 @@
 """Everything that talks to Clerk: session-token verification and the Backend API."""
 
+import asyncio
 import logging
 import re
 import time
@@ -31,6 +32,7 @@ class ClerkClient:
     def __init__(self) -> None:
         self._keys: dict[str, jwt.PyJWK] = {}
         self._last_fetch = 0.0
+        self._fetching = asyncio.Lock()
 
     # --- network calls (tests replace these two) -------------------------------
 
@@ -59,13 +61,18 @@ class ClerkClient:
     # --- token verification ----------------------------------------------------
 
     async def _key_for(self, kid: str) -> jwt.PyJWK:
-        if kid not in self._keys and time.monotonic() - self._last_fetch >= JWKS_MIN_REFETCH_SECONDS:
-            self._last_fetch = time.monotonic()
-            try:
-                jwks = await self.fetch_jwks()
-            except httpx.HTTPError as exc:
-                raise InvalidToken(f"could not fetch JWKS: {exc}") from exc
-            self._keys = {k["kid"]: jwt.PyJWK(k) for k in jwks.get("keys", []) if "kid" in k}
+        if kid not in self._keys:
+            # One fetch at a time, and the others wait for it: on a cold start several requests
+            # arrive together, and those that did not fetch must not be told the key is unknown.
+            async with self._fetching:
+                if kid not in self._keys and time.monotonic() - self._last_fetch >= JWKS_MIN_REFETCH_SECONDS:
+                    try:
+                        jwks = await self.fetch_jwks()
+                    except httpx.HTTPError as exc:
+                        raise InvalidToken(f"could not fetch JWKS: {exc}") from exc
+                    finally:
+                        self._last_fetch = time.monotonic()
+                    self._keys = {k["kid"]: jwt.PyJWK(k) for k in jwks.get("keys", []) if "kid" in k}
         if kid not in self._keys:
             raise InvalidToken("unknown signing key")
         return self._keys[kid]

@@ -28,7 +28,9 @@ export function CustomLabel({ settings, focusable = false }: { settings: GameSet
   return (
     <span
       ref={ref}
-      className="group relative inline-block cursor-default rounded-sm"
+      // Padded above and below (and drawn back by as much), so a finger has 32px to land on
+      // without the line it sits in growing: in a list the row around it is itself a link.
+      className="group relative -my-2 inline-block cursor-default rounded-sm py-2"
       tabIndex={focusable ? 0 : undefined}
       aria-describedby={id}
       data-testid="custom-label"
@@ -47,7 +49,7 @@ export function CustomLabel({ settings, focusable = false }: { settings: GameSet
       <span
         id={id}
         role="tooltip"
-        className={`absolute bottom-full left-1/2 z-10 mb-1.5 w-max -translate-x-1/2 text-left font-normal text-text ${
+        className={`absolute bottom-full left-1/2 z-10 -mb-0.5 w-max -translate-x-1/2 text-left font-normal text-text ${
           open ? "block" : "pointer-events-none hidden group-hover:block group-focus-visible:block"
         } ${TOOLTIP_BOX}`}
       >

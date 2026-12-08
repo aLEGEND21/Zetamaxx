@@ -1,5 +1,6 @@
 """Groups: CRUD, invites, roles, leaderboard, overlay series, and the feed."""
 
+import asyncio
 from datetime import timedelta
 
 from sqlalchemy import func, select, update
@@ -314,3 +315,18 @@ async def test_group_feed_is_members_ranked_games_newest_first(client, make_user
     ).json()
     assert len(second["items"]) == 4 and second["next_cursor"] is None
     assert all(g["user"]["username"] != "zed" for g in first["items"] + second["items"])
+
+
+async def test_joining_twice_at_the_same_moment_joins_once(client, make_user, clock):
+    alice, bob = await make_user("alice"), await make_user("bob")
+    for round_ in range(10):
+        group = await create_group(client, alice, name=f"Group {round_}")
+        url = f"/api/invites/{group['invite_code']}/join"
+        first, second = await asyncio.gather(client.post(url, headers=auth(bob)), client.post(url, headers=auth(bob)))
+        assert (first.status_code, second.status_code) == (200, 200), (first.text, second.text)
+        assert first.json() == second.json() == {"group_id": group["id"]}
+        async with SessionLocal() as session:
+            members = await session.execute(
+                select(func.count()).select_from(GroupMember).where(GroupMember.group_id == group["id"])
+            )
+        assert members.scalar() == 2

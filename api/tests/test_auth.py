@@ -1,5 +1,6 @@
 """Clerk JWT verification (local RSA key + mocked JWKS) and lazy provisioning."""
 
+import asyncio
 import json
 import time
 from datetime import timedelta
@@ -124,6 +125,19 @@ async def test_unknown_kid_triggers_refetch(clerk_mock, monkeypatch):
     claims = await clerk.verify_token(make_token(private=KEY_B, kid="key-b"))
     assert claims["sub"] == "user_clerk123"
     assert clerk_mock["jwks_calls"] == 2
+
+
+async def test_requests_arriving_together_on_a_cold_start_share_one_fetch(clerk_mock, monkeypatch):
+    async def slow_fetch():
+        clerk_mock["jwks_calls"] += 1
+        await asyncio.sleep(0.05)
+        return {"keys": clerk_mock["jwks"]}
+
+    monkeypatch.setattr(clerk, "fetch_jwks", slow_fetch)
+    # Four requests at once, none of them with the key yet: all four wait for the one fetch.
+    claims = await asyncio.gather(*(clerk.verify_token(make_token()) for _ in range(4)))
+    assert [c["sub"] for c in claims] == ["user_clerk123"] * 4
+    assert clerk_mock["jwks_calls"] == 1
 
 
 async def test_unknown_kid_that_stays_unknown_is_rejected(clerk_mock, monkeypatch):

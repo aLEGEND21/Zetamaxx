@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { BestBadge } from "@/components/BestBadge";
 import { buttonClass } from "@/components/Button";
 import { Results } from "@/components/Results";
-import { PageSkeleton } from "@/components/Skeleton";
+import { ResultSkeleton } from "@/components/Skeleton";
 import { PageShell } from "@/components/ui";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
@@ -49,7 +49,7 @@ export function ResultView() {
     if (loaded) playAgain.current?.focus();
   }, [loaded]);
 
-  if (game.isPending || stats.isLoading) return <PageSkeleton />;
+  if (game.isPending || stats.isLoading) return <ResultSkeleton />;
   if (game.isError) {
     const status = game.error instanceof ApiError ? game.error.status : 0;
     if (status === 404) return <Message title="Game not found">This game doesn&apos;t exist, or was never saved</Message>;
@@ -60,12 +60,18 @@ export function ResultView() {
   const isPb = data.is_ranked && stats.data?.pb != null && data.score >= stats.data.pb;
   return (
     <PageShell>
+      {/* The page's heading, for screen readers: the score below is the visible title. */}
+      <h1 className="sr-only">
+        {displayName(data.user)}: {data.score} in a {data.is_ranked ? "ranked" : "custom"} game
+      </h1>
       <Results
         score={data.score}
         problems={data.problems}
         settings={data.settings}
         status={
-          <span className="flex flex-col items-center gap-2">
+          // The badge sits beside the name, not above it: the line is then the same height with
+          // or without it, and nothing under it moves when a record's page loads.
+          <span className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
             {isPb && <BestBadge>PR</BestBadge>}
             <span>
               <Link href={`/u/${data.user.username}`} className="text-text underline-offset-2 hover:underline">

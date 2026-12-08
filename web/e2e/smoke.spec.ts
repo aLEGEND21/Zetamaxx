@@ -1,6 +1,6 @@
 import { clerk } from "@clerk/testing/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { SOCIAL } from "../lib/features";
+import { GROUPS } from "../lib/features";
 import { E2E_USERS } from "./global-setup";
 
 type Player = { page: Page; username: string };
@@ -51,13 +51,15 @@ test("sign in, play, see the game on the profile, and (when groups are on) compa
   await one.page.goto(`/u/${one.username}`);
   const pbTile = one.page.locator("div", { has: one.page.getByText("Personal record", { exact: true }) }).last();
   await expect(pbTile).toContainText(String(scoreOne));
+  // The match history is the profile's Games page.
+  await one.page.getByRole("link", { name: "Games", exact: true }).click();
+  await one.page.waitForURL(`**/u/${one.username}/games`);
   const history = one.page.locator("section", { hasText: "Recent games" });
   await expect(history.getByRole("link").first()).toContainText(String(scoreOne));
 
-  if (!SOCIAL) {
-    // Friends and groups are switched off: no nav links, and their pages do not exist.
+  if (!GROUPS) {
+    // Groups are switched off: no nav link, and their pages do not exist.
     await expect(one.page.getByRole("link", { name: "Groups" })).toHaveCount(0);
-    await expect(one.page.getByRole("link", { name: "Friends" })).toHaveCount(0);
     expect((await one.page.goto("/groups"))?.status()).toBe(404);
     return;
   }

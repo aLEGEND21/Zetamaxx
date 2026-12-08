@@ -1,5 +1,6 @@
 """Shared helpers for tests that need games."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from app.db import SessionLocal
@@ -33,6 +34,12 @@ async def finish(client, started: dict, problems: list[dict], user: User | None 
         json={"start_id": started["start_id"], "problems": problems, **extra},
         headers=auth(user) if user else {},
     )
+
+
+async def post_raw(client, url: str, body: dict, user: User):
+    """POST a body exactly as written: the test client refuses to encode a lone surrogate itself,
+    so it goes out escaped ("\\ud800"), as any other client could send it."""
+    return await client.post(url, content=json.dumps(body), headers={**auth(user), "Content-Type": "application/json"})
 
 
 async def play(client, clock, user: User | None = None, *, count=10, ms=2000, settings=None, late_s=0):
