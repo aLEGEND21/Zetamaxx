@@ -54,6 +54,17 @@ export function CheckIcon() {
   );
 }
 
+/** A person with a tick beside them: already a friend. */
+function FriendIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="6" cy="5.25" r="2.5" />
+      <path d="M1.5 13.5c.5-2.3 2.3-3.75 4.5-3.75s4 1.45 4.5 3.75" />
+      <path d="m10.75 6.5 1.5 1.5 2.5-3" />
+    </svg>
+  );
+}
+
 // The compact form: a small word in the accent colour (or grey, to take something back), for a
 // row of a list where a full button would outweigh the name beside it.
 const COMPACT = "inline-flex h-7 items-center gap-1 rounded-md px-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
@@ -68,7 +79,14 @@ export function FriendButton({ username, compact = false, onRequested }: { usern
   if (!friends.data) return null;
 
   const has = (list: { user: { username: string } }[]) => list.some((entry) => entry.user.username === username);
-  if (has(friends.data.friends)) return <span className={`text-sm text-muted ${compact ? "px-2" : ""}`}>Friends</span>;
+  if (has(friends.data.friends)) {
+    return (
+      <span className={`inline-flex items-center gap-1.5 text-sm text-muted ${compact ? "h-7 px-2" : "h-10"}`}>
+        <FriendIcon />
+        Friend
+      </span>
+    );
+  }
   if (has(friends.data.incoming)) {
     return compact ? (
       <button type="button" aria-label={`Accept ${username}'s friend request`} disabled={accept.isPending} onClick={() => accept.mutate(username)} className={COMPACT_ACCENT}>
@@ -76,7 +94,8 @@ export function FriendButton({ username, compact = false, onRequested }: { usern
         Accept
       </button>
     ) : (
-      <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate(username)}>
+      <Button variant="accent" disabled={accept.isPending} onClick={() => accept.mutate(username)}>
+        <CheckIcon />
         Accept friend request
       </Button>
     );
@@ -98,7 +117,8 @@ export function FriendButton({ username, compact = false, onRequested }: { usern
       Add
     </button>
   ) : (
-    <Button variant="primary" disabled={request.isPending} onClick={() => request.mutate(username, { onSuccess: onRequested })}>
+    <Button variant="accent" disabled={request.isPending} onClick={() => request.mutate(username, { onSuccess: onRequested })}>
+      <PlusIcon />
       Add friend
     </Button>
   );
