@@ -1,9 +1,10 @@
 "use client";
 
-import { ClerkLoading, Show, UserButton } from "@clerk/nextjs";
+import { ClerkLoading, Show, UserButton, useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import { forgetAccount, rememberAccount } from "@/lib/accountHint";
 import { accountButtonAppearance } from "@/lib/clerkAppearance";
 import { CUSTOM_MODE, GROUPS } from "@/lib/features";
 import { useMe } from "@/lib/hooks";
@@ -32,14 +33,59 @@ function PersonIcon() {
   );
 }
 
-/** Stands in for the account button while Clerk or the player's details are loading; same box, so nothing jumps. */
-function AccountButtonSkeleton() {
+const SIGN_IN = "flex h-9 items-center rounded-lg border px-3 font-medium";
+
+/** Stands in for the account control until it is known who is signed in, at the size of what
+ *  will replace it, so the settings button beside it does not move. Which of its two shapes
+ *  shows is decided in CSS from what this browser remembers (lib/accountHint.ts, and "account
+ *  placeholder" in globals.css): a player's account button, or "Sign in". `signedIn` is for when
+ *  Clerk has already said someone is signed in: then it is the account button's shape even on a
+ *  browser that remembers nobody. */
+function AccountPlaceholder({ signedIn = false }: { signedIn?: boolean }) {
+  const known = signedIn ? "" : undefined;
   return (
-    <span aria-hidden="true" className="flex h-11 items-center gap-2 pl-2 pr-2.5">
-      <span className="h-7 w-7 animate-pulse rounded-full bg-border/60" />
-      <span className="h-3 w-20 animate-pulse rounded bg-border/60" />
+    <span aria-hidden="true" className="flex h-11 items-center">
+      <span className="account-wait-chip" data-signed-in={known}>
+        <span className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-border/60" />
+        <span className="account-wait-name" />
+        <span className="account-wait-chevron shrink-0" />
+        <span className="account-wait-bar h-3 w-20 animate-pulse rounded bg-border/60" />
+      </span>
+      {/* The "Sign in" link itself, greyed out: the same box, so the same width whatever the font. */}
+      <span className={`account-wait-guest ${SIGN_IN} animate-pulse border-transparent bg-border/60 text-transparent`} data-signed-in={known}>
+        Sign in
+      </span>
     </span>
   );
+}
+
+/** Keeps what the browser remembers in step with what is on screen: the account button's name
+ *  and width once it is there, and nothing once Clerk says nobody is signed in. */
+function useAccountMemory(username: string | undefined) {
+  const slot = useRef<HTMLSpanElement>(null);
+  const { isLoaded, isSignedIn } = useAuth();
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) forgetAccount();
+  }, [isLoaded, isSignedIn]);
+  useEffect(() => {
+    const element = slot.current;
+    if (!element || !username) return;
+    // Only the real button counts (the placeholder has no <button> in it). It arrives a moment
+    // after this runs, and its width can still settle, so both are watched.
+    const record = () => {
+      if (element.querySelector("button")) rememberAccount(username, element.getBoundingClientRect().width);
+    };
+    record();
+    const resized = new ResizeObserver(record);
+    resized.observe(element);
+    const changed = new MutationObserver(record);
+    changed.observe(element, { childList: true, subtree: true });
+    return () => {
+      resized.disconnect();
+      changed.disconnect();
+    };
+  }, [username, isSignedIn]);
+  return slot;
 }
 
 const NAV_LINK = "rounded-lg px-2.5 py-1.5 transition-colors duration-150 hover:text-text";
@@ -76,6 +122,7 @@ const ACCOUNT_GAP = CUSTOM_MODE ? "ml-0.5" : "ml-2";
 
 export function Header() {
   const { me } = useMe();
+  const accountSlot = useAccountMemory(me?.username);
   const custom = !isStandard(useSettings());
   return (
     <header className="site-header border-b border-border bg-bg">
@@ -102,10 +149,10 @@ export function Header() {
             </button>
           )}
           <Show when="signed-in">
-            <span className={`${ACCOUNT_GAP} flex h-11 items-center`}>
+            <span ref={accountSlot} className={`${ACCOUNT_GAP} flex h-11 items-center`}>
               {/* The avatar menu is the signed-in navigation: profile, account, sign out. */}
               {me ? (
-                <UserButton appearance={accountButtonAppearance(me.username)} fallback={<AccountButtonSkeleton />}>
+                <UserButton appearance={accountButtonAppearance(me.username)} fallback={<AccountPlaceholder signedIn />}>
                   <UserButton.MenuItems>
                     <UserButton.Link label="Profile" labelIcon={<PersonIcon />} href={`/u/${me.username}`} />
                     <UserButton.Action label="manageAccount" />
@@ -113,20 +160,20 @@ export function Header() {
                   </UserButton.MenuItems>
                 </UserButton>
               ) : (
-                <AccountButtonSkeleton />
+                <AccountPlaceholder signedIn />
               )}
             </span>
           </Show>
           {/* Until Clerk has loaded, nobody knows whether the visitor is signed in. */}
           <ClerkLoading>
-            <span className={`${ACCOUNT_GAP} flex h-11 items-center`}>
-              <AccountButtonSkeleton />
+            <span className={ACCOUNT_GAP}>
+              <AccountPlaceholder />
             </span>
           </ClerkLoading>
           <Show when="signed-out">
             <Link
               href="/sign-in"
-              className={`${ACCOUNT_GAP} flex h-9 items-center rounded-lg border border-border bg-surface px-3 font-medium transition-colors hover:border-muted`}
+              className={`${ACCOUNT_GAP} ${SIGN_IN} border-border bg-surface transition-colors hover:border-muted`}
             >
               Sign in
             </Link>

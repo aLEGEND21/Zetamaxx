@@ -171,6 +171,58 @@
   animation: label-in 160ms var(--ease) both;
 }
 
+/* The account placeholder in the header, shown until Clerk says who is signed in
+   (components/Header.tsx). A script in <head> marks <html> with data-account when a player was
+   last signed in on this browser, with their account button's width and their name
+   (lib/accountHint.ts). The placeholder is then that button's exact size with the name on it;
+   otherwise it is the size of "Sign in". Either way the settings button beside it stays put. */
+.account-wait-chip {
+  display: none;
+  box-sizing: border-box;
+  height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.account-wait-chip[data-signed-in],
+html[data-account] .account-wait-chip {
+  display: flex;
+}
+
+html[data-account] .account-wait-chip {
+  width: var(--account-width);
+}
+
+html[data-account] .account-wait-guest,
+.account-wait-guest[data-signed-in] {
+  display: none;
+}
+
+/* With a name to show, the name and the chevron as the real button draws them; without one, a grey bar. */
+.account-wait-name::before {
+  content: var(--account-name, "");
+}
+
+.account-wait-chevron {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+html:not([data-account]) .account-wait-name,
+html:not([data-account]) .account-wait-chevron,
+html[data-account] .account-wait-bar {
+  display: none;
+}
+
 @keyframes tick-draw {
   from {
     stroke-dashoffset: 14;

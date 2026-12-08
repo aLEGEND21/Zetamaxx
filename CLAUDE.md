@@ -200,6 +200,13 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
   There is no settings page: game settings are a window opened from the header
   (`components/SettingsDialog.tsx`), and account details are in Clerk's "Manage account" window
   under the avatar.
+- The header's account placeholder is sized from what the browser remembers, so the settings
+  button beside it never moves while Clerk loads: `web/lib/accountHint.ts` keeps the last
+  signed-in username and the width of their account button in `localStorage`, a script in
+  `<head>` (`app/layout.tsx`, hence `suppressHydrationWarning` on `<html>`) puts them on `<html>`
+  before the first paint, and rules in `globals.css` size the placeholder from them. Nothing
+  remembered means the size of "Sign in". The header clears it whenever Clerk says nobody is
+  signed in. It is a layout hint only, never a sign that someone is signed in.
 - Cache Components is on. A route with a dynamic URL part is a server `page.tsx` that wraps a client
   view in `<Suspense>`; the view reads the parameter with `useParams()`.
 - After adding or removing a route, run `npx next typegen` in `web/` if `tsc` complains about
