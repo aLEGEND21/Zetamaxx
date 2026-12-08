@@ -369,11 +369,12 @@ export function Game() {
     </button>
   );
   // Waiting for the server's seed: a placeholder the size of a problem, so nothing jumps.
-  const problemSkeleton = (
+  // Its colour is passed in: classic mode's grey band needs a darker one than the page does.
+  const problemSkeleton = (look: string) => (
     <span
       aria-hidden="true"
       data-testid="problem-skeleton"
-      className="inline-block h-[0.8em] w-[4.2em] animate-pulse rounded-lg bg-border/60 align-middle"
+      className={`inline-block h-[0.8em] w-[4.2em] animate-pulse align-middle ${look}`}
     />
   );
 
@@ -405,7 +406,7 @@ export function Game() {
           <div className="mt-[calc(29vh-56px)] flex h-[72px] shrink-0 items-center justify-center bg-classic-band">
             {/* `whitespace-pre` keeps the space after "=": that one space is the gap before the field. */}
             <p className="relative top-[0.5px] whitespace-pre text-[26px] leading-none sm:text-[36px]" data-testid="problem">
-              {view.phase === "starting" ? problemSkeleton : view.display}
+              {view.phase === "starting" ? problemSkeleton("rounded-[3px] bg-black/20") : view.display}
               {" = "}
             </p>
             {/* The blue edge shows while the field has focus. It is drawn, not left to the browser's
@@ -484,7 +485,7 @@ export function Game() {
               className={`nums text-[40px] leading-tight sm:text-[64px] ${view.index > 0 ? "correct-flash" : ""}`}
               data-testid="problem"
             >
-              {view.phase === "starting" ? problemSkeleton : view.display}
+              {view.phase === "starting" ? problemSkeleton("rounded-lg bg-border/60") : view.display}
             </p>
           ) : (
             <FinalScore score={view.score} attempted={view.save.state !== "empty"} />
