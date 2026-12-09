@@ -213,15 +213,20 @@
   animation: correct-flash 90ms var(--ease) both;
 }
 
-/* The Share button: it dips while pressed, its label eases in when it
-   changes, and the tick draws itself. */
-.press {
-  transition-property: color, background-color, border-color, transform;
+/* A line joining a list that is already on screen (the friends' feed). Opacity only: the feed
+   measures its lines to see how many fit, so they must not move. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
-.press:active {
-  transform: scale(0.96);
+.appear {
+  animation: appear 160ms var(--ease) both;
 }
+
+/* The Share button: its label eases in when it changes, and the tick draws itself. (Every
+   button dips while pressed: components/ui/button.tsx.) */
 
 @keyframes label-in {
   from {
@@ -305,14 +310,11 @@ html[data-account] .account-wait-bar {
   }
 
   .fade-in,
+  .appear,
   .correct-flash,
   .label-in,
   .tick-draw {
     animation: none;
-  }
-
-  .press:active {
-    transform: none;
   }
 }
 

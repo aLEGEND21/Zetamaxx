@@ -4,7 +4,7 @@ import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import { cn } from "@/lib/utils";
 import { CheckIcon } from "@/components/ui/icons";
 
-/** An 18px box that fills with the accent's ink and draws a white tick when checked.
+/** An 18px box that fills with the accent's ink and pops a white tick in when checked.
  *  `onCheckedChange` gives the new state. */
 function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   return (
@@ -16,7 +16,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="pointer-events-none absolute -inset-px text-white">
+      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="pointer-events-none absolute -inset-px text-white transition-[opacity,scale] duration-150 data-starting-style:scale-50 data-starting-style:opacity-0 data-ending-style:scale-50 data-ending-style:opacity-0 motion-reduce:transition-none">
         <CheckIcon className="h-full w-full" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

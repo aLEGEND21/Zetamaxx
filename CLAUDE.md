@@ -277,7 +277,12 @@ own source now: edit them there. The app's composites sit outside that folder
   `outline-none` of their own, except on a window or menu's container.
 - Join classes with `cn` from `@/lib/utils` (it knows `rounded-card` and `max-w-content`).
   `buttonVariants({ variant, size })` is the button look for a link.
-- Windows, menus and popovers arrive with the app's `.fade-in` and leave at once. Toasts are
+- Windows, menus and popovers ease in over 150 ms and out over 100 ms with CSS transitions on
+  Base UI's `data-starting-style` / `data-ending-style` (`POPUP_MOTION` in `ui/popover.tsx`; the
+  settings window slides up 6px as the page dims), each with `motion-reduce:transition-none`.
+  The tooltip stays instant. Every `Button` dips to 97% while pressed. Content that arrives in
+  the page uses `.fade-in`; a line joining a list that measures itself uses `.appear` (opacity
+  only). Toasts are
   sonner (`ui/sonner.tsx`), with its motion brought to 160 ms on `--ease` in `globals.css`.
 - A Base UI popup keeps an Escape that closes it to itself (`stopPropagation`). That is wanted
   for the settings window and the dates window, but on the game's page Escape restarts the game,

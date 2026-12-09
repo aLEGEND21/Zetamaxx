@@ -2,10 +2,10 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-/** The button look as a class string, for links that should look like buttons:
+/** Every button dips a little while it is pressed. The button look as a class string, for links that should look like buttons:
  *  `className={buttonVariants({ variant: "primary" })}`. */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-[color,background-color,border-color,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:active:scale-100 data-disabled:active:scale-100 disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -24,7 +24,7 @@ const buttonVariants = cva(
         "quiet-accent": "text-accent-ink hover:bg-accent/10",
         tint: "bg-accent/10 text-accent-ink hover:bg-accent/20",
         // Reads as a link: for a small side action beside a form's real buttons.
-        link: "font-normal text-accent-ink underline-offset-4 hover:underline",
+        link: "font-normal text-accent-ink underline-offset-4 hover:underline active:scale-100",
       },
       size: {
         md: "h-10 px-4",

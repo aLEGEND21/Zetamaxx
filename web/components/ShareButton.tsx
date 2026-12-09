@@ -59,7 +59,7 @@ export function ShareButton(shared: SharedGame) {
       // A mouse click leaves the focus on "Play again", so Enter still starts the next game.
       onMouseDown={(event) => event.preventDefault()}
       // A fixed width, so the buttons beside it stay put when the label changes.
-      className="press w-28"
+      className="w-28"
       data-testid="share"
     >
       <span aria-live="polite" className="inline-flex">

@@ -216,7 +216,11 @@ function SettingsForm() {
         {/* A mistake in the form shows on this line, under everything and just above the buttons.
             The line is always there, one line tall even when empty, so nothing moves. */}
         <p role="alert" className="mt-3 min-h-5 text-sm text-danger">
-          {problem}
+          {problem && (
+            <span key={problem} className="label-in block">
+              {problem}
+            </span>
+          )}
         </p>
       </div>
 

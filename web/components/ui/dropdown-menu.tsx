@@ -1,13 +1,14 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { POPUP_MOTION } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 // The app's small menu: a white box with a border and no shadow, as wide as its longest item,
 // whose items are 32px lines that turn pale under the pointer or the arrow keys. It arrives
-// with the app's `fade-in` and leaves at once.
+// and leaves like the app's other floating boxes (POPUP_MOTION).
 
-const MENU_CONTENT = "fade-in max-h-(--available-height) overflow-y-auto rounded-lg border border-border bg-surface p-1 text-text outline-none";
+const MENU_CONTENT = "max-h-(--available-height) overflow-y-auto rounded-lg border border-border bg-surface p-1 text-text outline-none";
 const MENU_ITEM =
   "relative flex h-8 cursor-default select-none items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm transition-colors duration-150 data-highlighted:bg-bg data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
@@ -30,7 +31,7 @@ function DropdownMenuContent({
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner className="z-50 outline-none" align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset}>
-        <MenuPrimitive.Popup data-slot="dropdown-menu-content" className={cn(MENU_CONTENT, className)} {...props} />
+        <MenuPrimitive.Popup data-slot="dropdown-menu-content" className={cn(POPUP_MOTION, MENU_CONTENT, className)} {...props} />
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );

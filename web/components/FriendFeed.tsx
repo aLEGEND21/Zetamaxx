@@ -144,7 +144,7 @@ function FeedList({ records }: { records: Record<string, number | null> }) {
         {games.slice(0, limit).map((game) => {
           const record = records[game.user.username] ?? null;
           return (
-            <li key={game.id}>
+            <li key={game.id} className="appear">
               <GameLine game={game} isRecord={record != null && game.score >= record} />
             </li>
           );
