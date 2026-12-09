@@ -1,3 +1,5 @@
+import { Badge } from "@/components/ui/badge";
+
 /** Sized and placed so the crown stands on the text's baseline and reaches the top of its capitals. */
 export function CrownIcon() {
   return (
@@ -11,12 +13,9 @@ export function CrownIcon() {
 /** The pill that marks a personal best: "New PR" when it was just set, "PR" on a saved game. */
 export function BestBadge({ children }: { children: string }) {
   return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full bg-accent-ink px-3.5 py-1.5 text-xs font-medium leading-none text-white"
-      data-testid="pb-badge"
-    >
+    <Badge data-testid="pb-badge">
       <CrownIcon />
       {children}
-    </span>
+    </Badge>
   );
 }

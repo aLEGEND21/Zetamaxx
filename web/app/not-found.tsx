@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { buttonClass } from "@/components/Button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Not found · Zetamaxx" };
 
@@ -9,7 +10,7 @@ export default function NotFound() {
       <p className="nums text-6xl font-medium">404</p>
       <h1 className="mt-4 text-xl font-semibold">Nothing here</h1>
       <p className="mt-2 text-sm text-muted">That page doesn&apos;t exist. The numbers are still waiting, though.</p>
-      <Link href="/" className={buttonClass("primary", "mt-6")}>
+      <Link href="/" className={cn(buttonVariants({ variant: "primary" }), "mt-6")}>
         Play
       </Link>
     </main>

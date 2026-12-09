@@ -7,7 +7,8 @@ import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { claimPendingGame, onLateEvent, retryQueuedFinishes } from "@/lib/pending";
 import type { Me } from "@/lib/types";
-import { ToastProvider, useToast } from "./Toasts";
+import { Toaster } from "@/components/ui/sonner";
+import { useToast } from "./Toasts";
 
 const FALLBACK_TIMEZONE = "America/New_York";
 
@@ -109,12 +110,12 @@ export function Providers({ children }: { children: ReactNode }) {
   );
   return (
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <SessionCache />
-        <TimezoneSync />
-        <PendingSync />
-        {children}
-      </ToastProvider>
+      <SessionCache />
+      <TimezoneSync />
+      <PendingSync />
+      {children}
+      {/* The toasts: bottom centre, three at most, five seconds each (components/ui/sonner.tsx). */}
+      <Toaster />
     </QueryClientProvider>
   );
 }

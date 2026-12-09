@@ -6,12 +6,15 @@ import { useParams, useSelectedLayoutSegment } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { FriendButton, useFriends } from "@/components/FriendButton";
 import { ProfileHeaderSkeleton } from "@/components/Skeleton";
+import { Badge } from "@/components/ui/badge";
+import { tabsListClass, tabsTriggerClass } from "@/components/ui/tabs";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { FRIENDS } from "@/lib/features";
 import { formatLocalDateTime } from "@/lib/format";
 import { useMe } from "@/lib/hooks";
 import type { Stats } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 /** The player a profile page is about. Every page under /u/{username} reads the same cached
  *  stats, so only the first one on screen fetches them. */
@@ -33,7 +36,8 @@ const TAB_LABELS: Record<Tab, string> = { overview: "Overview", games: "Games", 
 function Tabs({ username, tabs, requests }: { username: string; tabs: Tab[]; requests: number }) {
   const current = useSelectedLayoutSegment() ?? "overview";
   return (
-    <nav aria-label="Profile sections" className="mb-6 flex gap-6 border-b border-border text-sm">
+    // Links between pages, not a tab widget: they only borrow the tabs' look.
+    <nav aria-label="Profile sections" className={cn(tabsListClass, "mb-6")}>
       {tabs.map((tab) => (
         <Link
           key={tab}
@@ -41,9 +45,7 @@ function Tabs({ username, tabs, requests }: { username: string; tabs: Tab[]; req
           // The header above stays where it is, so the page should too.
           scroll={false}
           aria-current={tab === current ? "page" : undefined}
-          className={`-mb-px flex h-10 items-center gap-2 border-b-2 transition-colors duration-150 ${
-            tab === current ? "border-text font-medium text-text" : "border-transparent text-muted hover:text-text"
-          }`}
+          className={tabsTriggerClass}
         >
           {/* As wide as its bold form whether or not it is the current one (the unseen copy
               underneath holds the width), so choosing a tab does not nudge the others. */}
@@ -54,10 +56,10 @@ function Tabs({ username, tabs, requests }: { username: string; tabs: Tab[]; req
             {TAB_LABELS[tab]}
           </span>
           {tab === "friends" && requests > 0 && (
-            <span className="nums flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-ink px-1.5 text-[11px] font-medium text-white">
+            <Badge variant="count">
               <span className="sr-only">Requests waiting: </span>
               {requests}
-            </span>
+            </Badge>
           )}
         </Link>
       ))}

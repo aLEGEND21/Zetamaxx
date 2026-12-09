@@ -11,6 +11,8 @@ import { useMe } from "@/lib/hooks";
 import { useSettings } from "@/lib/prefs";
 import { isStandard } from "@/lib/settings";
 import { setSettingsOpen } from "@/lib/settingsDialog";
+import { cn } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Logo } from "./Logo";
 import { SettingsDialog } from "./SettingsDialog";
 
@@ -33,6 +35,7 @@ function PersonIcon() {
   );
 }
 
+/** The box of the "Sign in" link (a secondary button, 36px tall), for its placeholder. */
 const SIGN_IN = "flex h-9 items-center rounded-lg border px-3 font-medium";
 
 /** Stands in for the account control until it is known who is signed in, at the size of what
@@ -52,7 +55,7 @@ function AccountPlaceholder({ signedIn = false }: { signedIn?: boolean }) {
         <span className="account-wait-bar h-3 w-20 animate-pulse rounded bg-border/60" />
       </span>
       {/* The "Sign in" link itself, greyed out: the same box, so the same width whatever the font. */}
-      <span className={`account-wait-guest ${SIGN_IN} animate-pulse border-transparent bg-border/60 text-transparent`} data-signed-in={known}>
+      <span className={cn("account-wait-guest", SIGN_IN, "animate-pulse border-transparent bg-border/60 text-transparent")} data-signed-in={known}>
         Sign in
       </span>
     </span>
@@ -94,7 +97,7 @@ function ActiveNavLink({ href, children }: { href: string; children: React.React
   const pathname = usePathname();
   const active = pathname === href || pathname.startsWith(`${href}/`);
   return (
-    <Link href={href} aria-current={active ? "page" : undefined} className={`${NAV_LINK} ${active ? "text-text" : "text-muted"}`}>
+    <Link href={href} aria-current={active ? "page" : undefined} className={cn(NAV_LINK, active ? "text-text" : "text-muted")}>
       {children}
     </Link>
   );
@@ -106,7 +109,7 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
   return (
     <Suspense
       fallback={
-        <Link href={href} className={`${NAV_LINK} text-muted`}>
+        <Link href={href} className={cn(NAV_LINK, "text-muted")}>
           {children}
         </Link>
       }
@@ -136,20 +139,23 @@ export function Header() {
             {GROUPS && <NavLink href="/groups">Groups</NavLink>}
           </Show>
           {CUSTOM_MODE && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setSettingsOpen(true)}
               aria-label={custom ? "Game settings (custom, unranked)" : "Game settings"}
+              aria-haspopup="dialog"
               title="Game settings"
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:text-text"
+              // 36px, the height of "Sign in" beside it.
+              className="relative h-9 w-9"
             >
               <GearIcon />
               {/* A dot while the next game will be a custom one. */}
               {custom && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
-            </button>
+            </Button>
           )}
           <Show when="signed-in">
-            <span ref={accountSlot} className={`${ACCOUNT_GAP} flex h-11 items-center`}>
+            <span ref={accountSlot} className={cn(ACCOUNT_GAP, "flex h-11 items-center")}>
               {/* The avatar menu is the signed-in navigation: profile, account, sign out. */}
               {me ? (
                 <UserButton appearance={accountButtonAppearance(me.username)} fallback={<AccountPlaceholder signedIn />}>
@@ -171,10 +177,7 @@ export function Header() {
             </span>
           </ClerkLoading>
           <Show when="signed-out">
-            <Link
-              href="/sign-in"
-              className={`${ACCOUNT_GAP} ${SIGN_IN} border-border bg-surface transition-colors hover:border-muted`}
-            >
+            <Link href="/sign-in" className={cn(buttonVariants({ variant: "secondary" }), ACCOUNT_GAP, "h-9 px-3")}>
               Sign in
             </Link>
           </Show>

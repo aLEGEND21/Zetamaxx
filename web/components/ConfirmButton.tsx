@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button } from "./Button";
+import { Button } from "@/components/ui/button";
 
 type Props = {
   children: ReactNode;

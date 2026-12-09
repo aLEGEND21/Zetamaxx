@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { BestBadge } from "@/components/BestBadge";
-import { buttonClass } from "@/components/Button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Results } from "@/components/Results";
 import { ResultSkeleton } from "@/components/Skeleton";
-import { PageShell } from "@/components/ui";
+import { PageShell } from "@/components/layout";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { formatLocalDateTime } from "@/lib/format";
@@ -20,7 +21,7 @@ function Message({ title, children }: { title: string; children: React.ReactNode
       <div className="mx-auto max-w-md py-16 text-center">
         <h1 className="text-xl font-semibold">{title}</h1>
         <p className="mt-2 text-sm text-muted">{children}</p>
-        <Link href="/" className={buttonClass("primary", "mt-6")}>
+        <Link href="/" className={cn(buttonVariants({ variant: "primary" }), "mt-6")}>
           Play
         </Link>
       </div>
@@ -83,7 +84,7 @@ export function ResultView() {
           </span>
         }
         actions={
-          <Link href="/" ref={playAgain} className={buttonClass("primary")} data-testid="play-again">
+          <Link href="/" ref={playAgain} className={buttonVariants({ variant: "primary" })} data-testid="play-again">
             Play again
           </Link>
         }

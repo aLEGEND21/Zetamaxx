@@ -5,6 +5,7 @@ import { slowest, type SolvedProblem } from "@/lib/engine";
 import { formatMs } from "@/lib/format";
 import { answerOf, displayProblem } from "@/lib/generator";
 import { isStandard, type GameSettings } from "@/lib/settings";
+import { Card, CardTitle } from "@/components/ui/card";
 import { CustomLabel } from "./CustomLabel";
 
 type Props = {
@@ -49,8 +50,8 @@ export function ResultsDetails({ problems, status, actions }: Pick<Props, "probl
       {actions && <div className="mt-6 flex justify-center gap-3">{actions}</div>}
 
       {slow.length > 0 && (
-        <div className="mx-auto mt-8 w-full max-w-sm rounded-card border border-border bg-surface p-4">
-          <h2 className="mb-2 text-sm font-medium">Slowest problems</h2>
+        <Card className="mx-auto mt-8 w-full max-w-sm sm:p-4">
+          <CardTitle className="mb-2">Slowest problems</CardTitle>
           <ol className="nums space-y-1.5 text-sm">
             {slow.map((p, i) => (
               <li key={i} className="flex justify-between gap-4">
@@ -61,7 +62,7 @@ export function ResultsDetails({ problems, status, actions }: Pick<Props, "probl
               </li>
             ))}
           </ol>
-        </div>
+        </Card>
       )}
     </>
   );

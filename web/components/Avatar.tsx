@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Avatar as AvatarRoot, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { UserBrief } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 // Muted backgrounds for the initials fallback; picked by a hash of the username
 // so a user always gets the same colour.
@@ -21,34 +23,39 @@ function initialsOf(user: Pick<UserBrief, "username" | "display_name">): string 
 
 type Props = { user: UserBrief; size?: number; className?: string };
 
-/** The user's Clerk picture, or an initials circle when it is missing or fails to load. */
-export function Avatar({ user, size = 32, className = "" }: Props) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showImage = user.avatar_url && user.avatar_url !== failedUrl;
-  const style = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) };
+/** How long a picture may take before the initials stand in for it. Shorter than that and the
+ *  circle is simply empty until the picture is there, so a picture never flashes initials first. */
+const FALLBACK_DELAY = 600;
 
-  if (showImage) {
-    return (
-      // Remote avatars come from Clerk's CDN; a plain <img> keeps them out of the image optimizer.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={user.avatar_url!}
-        alt=""
-        width={size}
-        height={size}
-        style={style}
-        className={`shrink-0 rounded-full border border-border object-cover ${className}`}
-        onError={() => setFailedUrl(user.avatar_url)}
-      />
-    );
-  }
+/** The user's Clerk picture, or an initials circle when it is missing, slow or fails to load. */
+export function Avatar({ user, size = 32, className }: Props) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = user.avatar_url && user.avatar_url !== failedUrl ? user.avatar_url : null;
+
   return (
-    <span
+    <AvatarRoot
+      // A new picture (or none) starts over: the circle would otherwise remember the last one loaded.
+      key={url ?? ""}
       aria-hidden="true"
-      style={{ ...style, backgroundColor: COLORS[hashOf(user.username.toLowerCase()) % COLORS.length] }}
-      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-medium text-white ${className}`}
+      style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) }}
+      // The picture's border is on the circle around it, so it is there from the start and the
+      // picture arrives inside it. Initials alone have no border.
+      className={cn(url && "border border-border", className)}
     >
-      {initialsOf(user)}
-    </span>
+      {url && (
+        // Remote avatars come from Clerk's CDN; a plain <img> keeps them out of the image optimizer.
+        <AvatarImage
+          src={url}
+          alt=""
+          className="border-0"
+          onLoadingStatusChange={(status) => {
+            if (status === "error") setFailedUrl(url);
+          }}
+        />
+      )}
+      <AvatarFallback delay={url ? FALLBACK_DELAY : 0} style={{ backgroundColor: COLORS[hashOf(user.username.toLowerCase()) % COLORS.length] }}>
+        {initialsOf(user)}
+      </AvatarFallback>
+    </AvatarRoot>
   );
 }

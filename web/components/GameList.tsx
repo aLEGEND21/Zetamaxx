@@ -7,10 +7,10 @@ import { api, errorMessage } from "@/lib/api";
 import { formatLocalDateTime } from "@/lib/format";
 import type { GameSummary, Page } from "@/lib/types";
 import { Avatar } from "./Avatar";
-import { Button } from "./Button";
+import { Button } from "@/components/ui/button";
 import { CustomLabel } from "./CustomLabel";
 import { Skeleton } from "./Skeleton";
-import { EmptyState, ErrorNote } from "./ui";
+import { EmptyState, ErrorNote } from "@/components/layout";
 import { displayName } from "./UserLink";
 
 type Props = {

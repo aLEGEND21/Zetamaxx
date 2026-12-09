@@ -1,5 +1,31 @@
 @import "tailwindcss";
 
+/* The state variants shadcn's components are written with: the three that a class in
+   components/ui uses (from shadcn/tailwind.css, copied so the CLI package is not a dependency;
+   that file has more). Base UI marks state with a bare attribute (data-checked,
+   data-disabled…), which the second selector of each matches. The data-state selector is
+   shadcn's for Radix, which is not installed, so it matches nothing here. */
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+
 /* Single light theme. Every color in the app comes from these variables. */
 :root {
   --bg: #fafafa;
@@ -19,6 +45,28 @@
   /* One easing curve for every transition and animation. */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
+
+  /* shadcn/ui's names for the same palette, so its components (components/ui) and anything
+     written against its docs land on the app's colours. Two of its names are NOT here, because
+     the app already uses them for something else: `muted` is the grey text colour above (shadcn
+     means a pale fill) and `accent` is the blue (shadcn means a hover fill). For those fills
+     use `bg-bg`. There is no dark theme, so no `.dark` block either. */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: var(--text);
+  --primary-foreground: var(--surface);
+  --secondary: var(--bg);
+  --secondary-foreground: var(--text);
+  --muted-foreground: var(--muted);
+  --destructive: var(--danger);
+  --input: var(--border);
+  --ring: var(--accent);
+  /* The radius of a control (Tailwind's own `rounded-lg`); a card's is --radius-card. */
+  --radius: 0.5rem;
 }
 
 @theme inline {
@@ -39,6 +87,21 @@
   --radius-card: 12px;
   --container-content: 960px;
   --default-transition-timing-function: var(--ease);
+  /* shadcn's colour names (see :root). Tailwind's radius scale is left as it is. */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
 /* Base styles live in the base layer so Tailwind utilities can override them. */
@@ -251,4 +314,22 @@ html[data-account] .account-wait-bar {
   .press:active {
     transform: none;
   }
+}
+
+/* Toasts (components/ui/sonner.tsx). sonner lays its toasts out itself and moves them over
+   400ms; here each one is centred in the toaster's width and its motion is brought down to the
+   app's. Only the box drawn inside a toast takes the pointer. sonner switches its motion off
+   by itself for prefers-reduced-motion. */
+[data-sonner-toaster] [data-sonner-toast] {
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition-duration: 160ms !important;
+  transition-timing-function: var(--ease) !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast] > * {
+  transition-duration: 160ms !important;
 }

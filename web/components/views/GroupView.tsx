@@ -5,16 +5,23 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, buttonClass } from "@/components/Button";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { GameList } from "@/components/GameList";
-import { PageSkeleton, Skeleton } from "@/components/Skeleton";
+import { EmptyState, ErrorNote, PageShell, TitledCard } from "@/components/layout";
+import { RANGE_OPTIONS, Segmented } from "@/components/Segmented";
+import { PageSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/Toasts";
-import { Card, EmptyState, ErrorNote, PageShell, RANGE_OPTIONS, Segmented } from "@/components/ui";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UserLink } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import type { GroupDetail, GroupMember, GroupSeries, Leaderboard, RangeKey, Role } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const OverlayChart = dynamic(() => import("@/components/charts/OverlayChart").then((m) => m.OverlayChart), {
   ssr: false,
@@ -44,7 +51,7 @@ function LeaderboardCard({ groupId, sinceJoining }: { groupId: string; sinceJoin
   });
 
   return (
-    <Card
+    <TitledCard
       title="Leaderboard"
       aside={
         <div className="flex flex-wrap gap-2">
@@ -58,32 +65,33 @@ function LeaderboardCard({ groupId, sinceJoining }: { groupId: string; sinceJoin
       ) : board.isError ? (
         <ErrorNote>{errorMessage(board.error)}</ErrorNote>
       ) : (
-        <table className={`w-full text-sm transition-opacity ${board.isPlaceholderData ? "opacity-60" : ""}`}>
-          <thead>
-            <tr className="text-left text-xs text-muted">
-              <th className="w-8 pb-2 font-normal">#</th>
-              <th className="pb-2 font-normal">Player</th>
-              <th className="pb-2 text-right font-normal">{metric === "best" ? "Best" : "Average"}</th>
-              <th className="w-20 pb-2 text-right font-normal">Games</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
+        <Table className={cn("transition-opacity", board.isPlaceholderData && "opacity-60")}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-8">#</TableHead>
+              <TableHead>Player</TableHead>
+              <TableHead className="text-right">{metric === "best" ? "Best" : "Average"}</TableHead>
+              <TableHead className="w-20 text-right">Games</TableHead>
+            </TableRow>
+          </TableHeader>
+          {/* This list keeps its rules: four columns of figures read across more easily with them. */}
+          <TableBody className="divide-y divide-border">
             {board.data.entries.map((entry) => (
-              <tr key={entry.user.username} className={entry.value == null ? "text-muted" : ""}>
-                <td className="nums py-2">{entry.rank ?? "–"}</td>
-                <td className="py-2">
+              <TableRow key={entry.user.username} className={cn(entry.value == null && "text-muted")}>
+                <TableCell className="nums">{entry.rank ?? "–"}</TableCell>
+                <TableCell>
                   <UserLink user={entry.user} size={24} />
-                </td>
-                <td className="nums py-2 text-right text-base font-medium">
+                </TableCell>
+                <TableCell className="nums text-right text-base font-medium">
                   {entry.value == null ? "–" : metric === "best" ? entry.value.toFixed(0) : entry.value.toFixed(1)}
-                </td>
-                <td className="nums py-2 text-right text-muted">{entry.games}</td>
-              </tr>
+                </TableCell>
+                <TableCell className="nums text-right text-muted">{entry.games}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
-    </Card>
+    </TitledCard>
   );
 }
 
@@ -95,17 +103,17 @@ function ChartCard({ groupId, sinceJoining }: { groupId: string; sinceJoining: b
     placeholderData: keepPreviousData,
   });
   return (
-    <Card title="Daily best" aside={<Segmented label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} />}>
+    <TitledCard title="Daily best" aside={<Segmented label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} />}>
       {series.isPending ? (
         <Skeleton className="h-64" />
       ) : series.isError ? (
         <ErrorNote>{errorMessage(series.error)}</ErrorNote>
       ) : (
-        <div className={`transition-opacity ${series.isPlaceholderData ? "opacity-60" : ""}`}>
+        <div className={cn("transition-opacity", series.isPlaceholderData && "opacity-60")}>
           <OverlayChart data={series.data} />
         </div>
       )}
-    </Card>
+    </TitledCard>
   );
 }
 
@@ -132,14 +140,14 @@ function InviteCard({ group }: { group: GroupDetail }) {
   };
 
   return (
-    <Card title="Invite link">
+    <TitledCard title="Invite link">
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <Input
           readOnly
           aria-label="Invite link"
           value={link}
           onFocus={(event) => event.target.select()}
-          className="nums h-10 min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 text-xs"
+          className="nums w-auto flex-1 bg-bg text-xs"
         />
         <Button variant="primary" onClick={copy}>
           Copy
@@ -157,7 +165,7 @@ function InviteCard({ group }: { group: GroupDetail }) {
         )}
       </div>
       <p className="mt-2 text-xs text-muted">Anyone with this link can join and see members&apos; stats.</p>
-    </Card>
+    </TitledCard>
   );
 }
 
@@ -192,7 +200,7 @@ function MembersCard({ group, myUsername }: { group: GroupDetail; myUsername: st
   });
 
   return (
-    <Card title={`Members (${group.members.length})`}>
+    <TitledCard title={`Members (${group.members.length})`}>
       <ul className="divide-y divide-border">
         {group.members.map((member) => (
           <li key={member.user.username} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
@@ -237,7 +245,7 @@ function MembersCard({ group, myUsername }: { group: GroupDetail; myUsername: st
           </ConfirmButton>
         )}
       </div>
-    </Card>
+    </TitledCard>
   );
 }
 
@@ -257,7 +265,7 @@ export function GroupView() {
           <p className="mt-2 text-sm text-muted">
             {missing ? "It may have been deleted, or you're not a member." : errorMessage(group.error)}
           </p>
-          <Link href="/groups" className={buttonClass("secondary", "mt-6")}>
+          <Link href="/groups" className={cn(buttonVariants({ variant: "secondary" }), "mt-6")}>
             Your groups
           </Link>
         </div>
@@ -274,12 +282,7 @@ export function GroupView() {
       </div>
 
       <label className="mb-4 flex w-fit items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={sinceJoining}
-          onChange={(event) => setSinceJoining(event.target.checked)}
-          className="h-4 w-4 accent-[var(--text)]"
-        />
+        <Checkbox checked={sinceJoining} onCheckedChange={setSinceJoining} />
         Only count games since each member joined
       </label>
 
@@ -293,9 +296,9 @@ export function GroupView() {
           <ChartCard groupId={data.id} sinceJoining={sinceJoining} />
         )}
         <div className="grid gap-4 md:grid-cols-2">
-          <Card title="Recent games">
+          <TitledCard title="Recent games">
             <GameList path={`/groups/${data.id}/feed`} showUser empty="Ranked games from members will show up here." />
-          </Card>
+          </TitledCard>
           <div className="space-y-4">
             <InviteCard group={data} />
             <MembersCard group={data} myUsername={me?.username} />

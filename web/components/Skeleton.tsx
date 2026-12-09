@@ -1,9 +1,11 @@
 import { CUSTOM_MODE } from "@/lib/features";
-import { Card } from "./ui";
+import { cn } from "@/lib/utils";
+import { TitledCard } from "@/components/layout";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export function Skeleton({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-pulse rounded-lg bg-border/60 ${className}`} />;
-}
+// The bar itself is the primitive; this file holds the app's placeholders made of it.
+export { Skeleton };
 
 // A profile page's cards start 233px down the window (the site header, the profile header and
 // the tabs) and the page has 32px of padding under them. CARD_FILL is the height left between,
@@ -15,11 +17,11 @@ export const CARD_MIN_FILL = "md:min-h-[calc(100dvh-17rem)]";
 
 /** Placeholder rows that fill whatever height they are given. A row that does not fit is left
  *  out whole, not cut: it wraps into a second column, which is out of sight. */
-export function SkeletonRows({ className = "" }: { className?: string }) {
+export function SkeletonRows({ className }: { className?: string }) {
   return (
-    <div aria-hidden="true" className={`flex min-h-0 flex-col flex-wrap content-start gap-x-8 gap-y-2 overflow-hidden ${className}`}>
+    <div aria-hidden="true" className={cn("flex min-h-0 flex-col flex-wrap content-start gap-x-8 gap-y-2 overflow-hidden", className)}>
       {Array.from({ length: 24 }, (_, i) => (
-        <Skeleton key={i} className={`h-10 w-full shrink-0 ${i >= 3 ? "max-md:hidden" : ""}`} />
+        <Skeleton key={i} className={cn("h-10 w-full shrink-0", i >= 3 && "max-md:hidden")} />
       ))}
     </div>
   );
@@ -32,7 +34,7 @@ export function ProfileHeaderSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading profile">
       <div className="mb-4 flex items-center gap-4">
-        <div aria-hidden="true" className="h-16 w-16 shrink-0 animate-pulse rounded-full bg-border/60" />
+        <Skeleton className="h-16 w-16 shrink-0 rounded-full" />
         <div>
           <Skeleton className="h-8 w-48" />
           {/* Two lines on a phone, as in the real header: the username, then when they last played. */}
@@ -54,14 +56,14 @@ export function ProfileOverviewSkeleton() {
     <div className="space-y-4" aria-hidden="true">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {TILE_LABELS.map((label) => (
-          <div key={label} className="rounded-card border border-border bg-surface p-4 sm:p-5">
+          <Card key={label}>
             <p className="text-xs text-muted">{label}</p>
             <Skeleton className="mt-1 h-8 w-16" />
             <Skeleton className="mt-0.5 h-4 w-24" />
-          </div>
+          </Card>
         ))}
       </div>
-      <Card
+      <TitledCard
         title="Ranked progress"
         // The legend and the range control, which wrap onto two lines on a phone as the real ones do.
         aside={
@@ -72,10 +74,10 @@ export function ProfileOverviewSkeleton() {
         }
       >
         <Skeleton className="h-64" />
-      </Card>
-      <Card title="Activity">
+      </TitledCard>
+      <TitledCard title="Activity">
         <Skeleton className="h-39" />
-      </Card>
+      </TitledCard>
     </div>
   );
 }
@@ -86,7 +88,7 @@ export function ProfileOverviewSkeleton() {
 export function ProfileHistorySkeleton() {
   return (
     <div aria-hidden="true">
-      <Card
+      <TitledCard
         title="Match history"
         aside={
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
@@ -94,10 +96,10 @@ export function ProfileHistorySkeleton() {
             <Skeleton className="h-8 w-[5.6875rem]" />
           </div>
         }
-        className={`flex flex-col ${CARD_FILL}`}
+        className={cn("flex flex-col", CARD_FILL)}
       >
         <SkeletonRows className="flex-1" />
-      </Card>
+      </TitledCard>
     </div>
   );
 }
@@ -118,7 +120,7 @@ export function ResultSkeleton() {
         <div className="mt-6 flex justify-center">
           <Skeleton className="h-10 w-28" />
         </div>
-        <div className="mx-auto mt-8 w-full max-w-sm rounded-card border border-border bg-surface p-4">
+        <Card className="mx-auto mt-8 w-full max-w-sm sm:p-4">
           <p className="mb-2 text-sm font-medium">Slowest problems</p>
           <div className="space-y-1.5">
             {[0, 1, 2, 3, 4].map((i) => (
@@ -128,7 +130,7 @@ export function ResultSkeleton() {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
     </main>
   );

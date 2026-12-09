@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { shareText, type SharedGame } from "@/lib/share";
-import { Button } from "./Button";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 function Icon({ copied }: { copied: boolean }) {
   return (
@@ -62,7 +63,7 @@ export function ShareButton(shared: SharedGame) {
       data-testid="share"
     >
       <span aria-live="polite" className="inline-flex">
-        <span key={state} className={`inline-flex items-center gap-2 ${changed ? "label-in" : ""}`}>
+        <span key={state} className={cn("inline-flex items-center gap-2", changed && "label-in")}>
           {state === "copied" ? "Copied" : state === "failed" ? "Can't copy" : "Share"}
           {state !== "failed" && <Icon copied={state === "copied"} />}
         </span>

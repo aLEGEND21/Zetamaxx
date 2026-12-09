@@ -3,9 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Button, buttonClass } from "@/components/Button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { PageSkeleton } from "@/components/Skeleton";
-import { PageShell } from "@/components/ui";
+import { PageShell } from "@/components/layout";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
@@ -56,7 +57,7 @@ export function JoinView() {
         </p>
         <div className="mt-6 flex justify-center">
           {already_member ? (
-            <Link href={`/groups/${group.id}`} className={buttonClass("primary")}>
+            <Link href={`/groups/${group.id}`} className={buttonVariants({ variant: "primary" })}>
               Open group
             </Link>
           ) : isSignedIn ? (
@@ -65,7 +66,7 @@ export function JoinView() {
             </Button>
           ) : (
             // Clerk returns here after sign-in (or sign-up), where the button becomes "Join group".
-            <Link href={`/sign-in?redirect_url=${encodeURIComponent(`/join/${code}`)}`} className={buttonClass("primary")}>
+            <Link href={`/sign-in?redirect_url=${encodeURIComponent(`/join/${code}`)}`} className={buttonVariants({ variant: "primary" })}>
               Sign in to join
             </Link>
           )}
@@ -81,7 +82,7 @@ export function JoinView() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-md rounded-card border border-border bg-surface p-8 text-center">{body}</div>
+      <Card className="mx-auto max-w-md p-8 text-center sm:p-8">{body}</Card>
     </PageShell>
   );
 }

@@ -5,18 +5,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/Avatar";
-import { CheckIcon, COMPACT_ACCENT, COMPACT_QUIET, FriendButton, useFriendActions, useFriends } from "@/components/FriendButton";
+import { CheckIcon, FriendButton, PlusIcon, useFriendActions, useFriends } from "@/components/FriendButton";
 import { FriendFeed } from "@/components/FriendFeed";
 import { useProfile } from "@/components/ProfileLayout";
 import { CARD_FILL, Skeleton, SkeletonRows } from "@/components/Skeleton";
-import { Button } from "@/components/Button";
-import { Card, ErrorNote } from "@/components/ui";
+import { ErrorNote, TitledCard } from "@/components/layout";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DotsIcon } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { UserLink, displayName } from "@/components/UserLink";
 import { api, errorMessage } from "@/lib/api";
 import { FRIENDS } from "@/lib/features";
 import { formatAgo, formatLocalDateTime, formatWhen, viewerLocal } from "@/lib/format";
 import { rankPlayers, type RankedPlayer } from "@/lib/friends";
 import type { PlayerSearch } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 /** A search starts at this many characters; one letter matches too many players to be useful. */
 const MIN_SEARCH = 2;
@@ -82,10 +87,10 @@ function FindPlayers() {
         }
       }}
     >
-      <label htmlFor="find-player" className="sr-only">
+      <Label htmlFor="find-player" className="sr-only">
         Add a friend by username
-      </label>
-      <input
+      </Label>
+      <Input
         id="find-player"
         ref={field}
         type="search"
@@ -105,7 +110,7 @@ function FindPlayers() {
         // field stays exactly as wide as the list that opens under it.
         // The placeholder is the only label a sighted player gets, so it is the readable grey; and
         // the browser's own clear button is hidden (Escape and backspace do that job).
-        className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm -outline-offset-2 transition-colors duration-150 placeholder:text-muted hover:border-muted [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-9 -outline-offset-2 placeholder:text-muted hover:border-muted [&::-webkit-search-cancel-button]:appearance-none"
       />
       {shown && (
         <div
@@ -126,7 +131,7 @@ function FindPlayers() {
           ) : search.data.users.length === 0 ? (
             <p className="h-8.5 truncate text-sm leading-8.5 text-muted">No results</p>
           ) : (
-            <ul className={`divide-y divide-border transition-opacity duration-150 ${search.isPlaceholderData ? "opacity-60" : ""}`}>
+            <ul className={cn("divide-y divide-border transition-opacity duration-150", search.isPlaceholderData && "opacity-60")}>
               {search.data.users.map((user) => (
                 <li key={user.username} className="flex items-center justify-between gap-2 py-2.5">
                   <UserLink user={user} sub={`@${user.username}`} />
@@ -161,93 +166,33 @@ function CrossIcon() {
   );
 }
 
-function DotsIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="3" cy="8" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="13" cy="8" r="1.25" />
-    </svg>
-  );
-}
-
-/** The three-dot button at the end of a friend's line, and the small menu it opens. */
+/** The three-dot button at the end of a friend's line, and the small menu it opens. The menu
+ *  opens under the button's right edge, or over it when there is no room below. */
 function FriendMenu({ username, busy, onRemove }: { username: string; busy: boolean; onRemove: (control: HTMLElement) => void }) {
-  const [open, setOpen] = useState(false);
-  // Opens upwards when the button is too near the bottom of the window for it to fit below.
-  const [upwards, setUpwards] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const item = useRef<HTMLButtonElement>(null);
-
-  // The item takes focus when the menu opens, without the page scrolling to it.
-  useEffect(() => {
-    if (open) item.current?.focus({ preventScroll: true });
-  }, [open]);
-
-  // A press anywhere else closes the menu.
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsidePress = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
-  }, [open]);
-
   return (
-    <div
-      ref={box}
-      // `relative` also puts this above the cover of the line's link, so it takes its own clicks.
-      className="relative shrink-0"
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
-          setOpen(false);
-          button.current?.focus();
-        }
-      }}
-    >
-      <button
+    // Not modal: the page behind still scrolls, and a press elsewhere closes the menu and counts.
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
         ref={button}
-        type="button"
         aria-label={`Options for ${username}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={(event) => {
-          if (!open) setUpwards(window.innerHeight - event.currentTarget.getBoundingClientRect().bottom < 56);
-          setOpen(!open);
-        }}
-        // A little larger where it is pressed with a finger: it sits on a line that is itself a link.
-        className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-border/40 hover:text-text pointer-coarse:h-9 pointer-coarse:w-9 ${
-          open ? "bg-border/40 text-text" : "text-muted"
-        }`}
+        // `relative` puts this above the cover of the line's link, so it takes its own clicks.
+        render={<Button variant="quiet" size="icon-sm" className="relative shrink-0" />}
       >
         <DotsIcon />
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className={`fade-in absolute right-0 z-10 rounded-lg border border-border bg-surface p-1 ${upwards ? "bottom-full mb-1" : "top-full mt-1"}`}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          variant="danger"
+          disabled={busy}
+          onClick={() => {
+            if (button.current) onRemove(button.current);
+          }}
         >
-          <button
-            ref={item}
-            type="button"
-            role="menuitem"
-            disabled={busy}
-            onClick={() => {
-              setOpen(false);
-              if (button.current) onRemove(button.current);
-            }}
-            className="flex h-8 w-full items-center whitespace-nowrap rounded-md px-3 text-sm text-danger transition-colors duration-150 hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Remove friend
-          </button>
-        </div>
-      )}
-    </div>
+          Remove friend
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -280,24 +225,24 @@ export function ProfileFriendsSkeleton() {
   return (
     <div className="grid gap-4 md:grid-cols-5" aria-hidden="true">
       <div className="flex min-w-0 flex-col gap-4 md:col-span-3 md:self-start">
-        <Card title={<CardTitle>Friend leaderboard</CardTitle>}>
+        <TitledCard title={<LevelTitle>Friend leaderboard</LevelTitle>}>
           {/* 40px bars 56px apart: where three real lines sit. */}
           <div className="space-y-4">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-10" />
             ))}
           </div>
-        </Card>
-        <Card title={<CardTitle>Friend requests</CardTitle>} aside={<Skeleton className="h-9 w-full sm:w-60" />}>
+        </TitledCard>
+        <TitledCard title={<LevelTitle>Friend requests</LevelTitle>} aside={<Skeleton className="h-9 w-full sm:w-60" />}>
           <Skeleton className="h-4 w-16" />
           <Skeleton className="mt-1 h-5 w-40" />
           <Skeleton className="mt-4 h-4 w-16" />
           <Skeleton className="mt-1 h-5 w-40" />
-        </Card>
+        </TitledCard>
       </div>
-      <Card title={<CardTitle>Recent games</CardTitle>} className={`flex min-w-0 flex-col md:col-span-2 ${CARD_FILL}`}>
+      <TitledCard title={<LevelTitle>Recent games</LevelTitle>} className={cn("flex min-w-0 flex-col md:col-span-2", CARD_FILL)}>
         <SkeletonRows className="flex-1" />
-      </Card>
+      </TitledCard>
     </div>
   );
 }
@@ -355,11 +300,8 @@ function PlayerRow({
   );
 }
 
-// A square icon button in a line of a list, a little larger where it is pressed with a finger.
-const ICON_BUTTON = "w-7 shrink-0 justify-center px-0 pointer-coarse:h-9 pointer-coarse:w-9";
-
 /** A card's title on a line as tall as the search field, so the cards' titles sit level. */
-function CardTitle({ children }: { children: string }) {
+function LevelTitle({ children }: { children: string }) {
   return <span className="sm:flex sm:h-9 sm:items-center">{children}</span>;
 }
 
@@ -397,7 +339,7 @@ function OwnFriends() {
   // there, not from the top of the page.
   const acted = useRef<HTMLElement | null>(null);
   const from = (control: HTMLElement) => {
-    acted.current = control.closest("section");
+    acted.current = control.closest("[data-slot=card]");
   };
   const rows = friends.data ? [friends.data.friends, friends.data.incoming, friends.data.outgoing].map((all) => all.length).join() : "";
   useEffect(() => {
@@ -427,7 +369,7 @@ function OwnFriends() {
     // the window does, see FriendFeed). Neither column stretches the other.
     <div className="grid gap-4 md:grid-cols-5">
       <div className="flex min-w-0 flex-col gap-4 md:col-span-3 md:self-start">
-        <Card title={<CardTitle>Friend leaderboard</CardTitle>}>
+        <TitledCard title={<LevelTitle>Friend leaderboard</LevelTitle>}>
           <ol className="-my-2">
             {rankPlayers(me, list).map((player) => (
               <li key={player.user.username}>
@@ -446,21 +388,19 @@ function OwnFriends() {
           </ol>
           {/* With nobody to compare with yet, the next line of the board is the way to add someone. */}
           {list.length === 0 && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               onClick={() => document.getElementById("find-player")?.focus()}
-              className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border text-sm text-muted transition-colors duration-150 hover:border-muted hover:text-text"
+              className="mt-3 flex h-12 w-full border-dashed border-border font-normal hover:border-muted"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-                <path d="M7 2.5v9M2.5 7h9" />
-              </svg>
+              <PlusIcon />
               Add a friend to compare
-            </button>
+            </Button>
           )}
-        </Card>
+        </TitledCard>
 
         {/* Always here, requests or not: it is also where new friends are searched for. */}
-        <Card title={<CardTitle>Friend requests</CardTitle>} aside={<FindPlayers />}>
+        <TitledCard title={<LevelTitle>Friend requests</LevelTitle>} aside={<FindPlayers />}>
           {/* In a box of their own: "first" below then means the first list, not the card's heading. */}
           <div>
             <RequestList title="Incoming" count={incoming.length} empty="No incoming requests">
@@ -470,8 +410,9 @@ function OwnFriends() {
                   {/* Two small icons, not full buttons: a tinted check to accept, a cross to decline.
                       Larger and further apart where they are pressed with a finger. */}
                   <span className="flex shrink-0 items-center gap-1 pointer-coarse:gap-3">
-                    <button
-                      type="button"
+                    <Button
+                      variant="tint"
+                      size="icon-xs"
                       aria-label={`Accept ${user.username}'s friend request`}
                       title="Accept"
                       disabled={busy}
@@ -479,12 +420,13 @@ function OwnFriends() {
                         from(event.currentTarget);
                         accept.mutate(user.username);
                       }}
-                      className={`${COMPACT_ACCENT} ${ICON_BUTTON} bg-accent/10 hover:bg-accent/20`}
+                      className="shrink-0"
                     >
                       <CheckIcon />
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="quiet"
+                      size="icon-xs"
                       aria-label={`Decline ${user.username}'s friend request`}
                       title="Decline"
                       disabled={busy}
@@ -492,10 +434,10 @@ function OwnFriends() {
                         from(event.currentTarget);
                         remove.mutate(user.username);
                       }}
-                      className={`${COMPACT_QUIET} ${ICON_BUTTON}`}
+                      className="shrink-0"
                     >
                       <CrossIcon />
-                    </button>
+                    </Button>
                   </span>
                 </li>
               ))}
@@ -504,8 +446,9 @@ function OwnFriends() {
               {outgoing.map(({ user, requested_at }) => (
                 <li key={user.username} className="flex items-center justify-between gap-2 py-2.5">
                   <UserLink user={user} sub={<RequestedAt moment={requested_at} now={now} />} />
-                  <button
-                    type="button"
+                  <Button
+                    variant="quiet"
+                    size="icon-xs"
                     aria-label={`Cancel the request to ${user.username}`}
                     title="Cancel request"
                     disabled={busy}
@@ -513,19 +456,19 @@ function OwnFriends() {
                       from(event.currentTarget);
                       remove.mutate(user.username);
                     }}
-                    className={`${COMPACT_QUIET} ${ICON_BUTTON}`}
+                    className="shrink-0"
                   >
                     <CrossIcon />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </RequestList>
           </div>
-        </Card>
+        </TitledCard>
       </div>
 
       <FriendFeed
-        title={<CardTitle>Recent games</CardTitle>}
+        title={<LevelTitle>Recent games</LevelTitle>}
         className="min-w-0 md:col-span-2"
         records={Object.fromEntries(list.map((friend) => [friend.user.username, friend.pb]))}
       />

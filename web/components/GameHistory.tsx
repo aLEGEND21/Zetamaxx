@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { CUSTOM_MODE } from "@/lib/features";
 import { formatGameTime, formatLocalDate } from "@/lib/format";
@@ -21,11 +21,15 @@ import {
 } from "@/lib/history";
 import { settingsDifferences } from "@/lib/settings";
 import type { Activity, GameHistory as HistoryPage, GameSummary } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { CrownIcon } from "./BestBadge";
-import { Button } from "./Button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Pagination, PaginationNext, PaginationPrevious, PaginationStatus } from "@/components/ui/pagination";
 import { DateRangePicker } from "./DateRangePicker";
 import { CARD_FILL, SkeletonRows } from "./Skeleton";
-import { Card, ErrorNote, Segmented } from "./ui";
+import { TitledCard, ErrorNote } from "@/components/layout";
+import { Segmented } from "@/components/Segmented";
 
 const TYPE_OPTIONS: readonly { value: HistoryType; label: string }[] = [
   { value: "all", label: "All" },
@@ -56,44 +60,19 @@ function datesLabel(view: HistoryQuery, today: string | undefined): string {
   return view.from === view.to ? day(view.from) : `${day(view.from)} – ${day(view.to)}`;
 }
 
-function Chevron({ back = false }: { back?: boolean }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={back ? "M8.5 3 4.5 7l4 4" : "m5.5 3 4 4-4 4"} />
-    </svg>
-  );
-}
-
-const PAGE_BUTTON = "flex h-8 w-8 items-center justify-center rounded-lg transition-colors duration-150 pointer-coarse:h-9 pointer-coarse:w-9";
-
 /** Which page this is ("2 of 8"), then the arrows for the one before and the one after. The
- *  arrows come last and keep their places, so repeated presses land on the same button. */
+ *  arrows come last and keep their places, so repeated presses land on the same button. At an
+ *  end an arrow is `inactive`, not disabled: it keeps the keyboard's focus and a press does nothing. */
 function Pages({ page, pages, onTurn }: { page: number; pages: number; onTurn: (page: number) => void }) {
-  // Never switched off with `disabled`, which would throw keyboard focus off the button when the
-  // first or last page is reached: at an end, a press does nothing.
-  const step = (to: number, label: string, icon: ReactNode) => {
-    const possible = to >= 1 && to <= pages;
-    return (
-      <button
-        type="button"
-        aria-label={label}
-        aria-disabled={!possible}
-        onClick={() => possible && onTurn(to)}
-        className={`${PAGE_BUTTON} ${possible ? "text-muted hover:bg-bg hover:text-text" : "cursor-not-allowed text-muted opacity-40"}`}
-      >
-        {icon}
-      </button>
-    );
-  };
   return (
-    <nav aria-label="Pages" className="flex items-center gap-1">
-      <span className="nums pr-1 text-xs text-muted">
+    <Pagination>
+      <PaginationStatus>
         <span className="sr-only">Page </span>
         {page} of {pages}
-      </span>
-      {step(page - 1, "Previous page", <Chevron back />)}
-      {step(page + 1, "Next page", <Chevron />)}
-    </nav>
+      </PaginationStatus>
+      <PaginationPrevious inactive={page <= 1} onClick={() => onTurn(page - 1)} />
+      <PaginationNext inactive={page >= pages} onClick={() => onTurn(page + 1)} />
+    </Pagination>
   );
 }
 
@@ -115,9 +94,11 @@ function ColumnHeader({ label, order, onSort, arrowFirst = false }: { label: str
       <button
         type="button"
         onClick={onSort}
-        className={`group -mx-1.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-xs transition-colors duration-150 hover:text-text pointer-coarse:h-9 ${
-          arrowFirst ? "flex-row-reverse" : ""
-        } ${order ? "font-medium text-text" : "text-muted"}`}
+        className={cn(
+          "group -mx-1.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-xs transition-colors duration-150 hover:text-text pointer-coarse:h-9",
+          arrowFirst && "flex-row-reverse",
+          order ? "font-medium text-text" : "text-muted",
+        )}
       >
         {label}
         <span className={order ? "" : "opacity-0 transition-opacity duration-150 group-hover:opacity-50"}>
@@ -141,15 +122,15 @@ function GameRow({ game, today, isRecord }: { game: GameSummary; today: string; 
           {formatGameTime(game.local_finished_at, today)}
         </Link>
         {!game.is_ranked && (
-          <span className="rounded-md border border-border bg-bg px-1.5 py-0.5 text-[11px] leading-4" data-testid="custom-settings">
+          <Badge variant="chip" data-testid="custom-settings">
             <span className="font-medium text-text">Custom</span>
             {custom.map((part) => (
               <span key={part}> · {part}</span>
             ))}
-          </span>
+          </Badge>
         )}
       </div>
-      <div role="cell" title={isRecord ? "Personal record" : undefined} className={`nums flex items-center gap-1 text-lg font-medium ${isRecord ? "text-accent-ink" : ""}`}>
+      <div role="cell" title={isRecord ? "Personal record" : undefined} className={cn("nums flex items-center gap-1 text-lg font-medium", isRecord && "text-accent-ink")}>
         {isRecord && <CrownIcon />}
         {game.score}
         {isRecord && <span className="sr-only"> (personal record)</span>}
@@ -200,14 +181,16 @@ export function GameHistory({ username, record }: { username: string; record: nu
     if (served !== null && served !== view.page) show({ ...view, page: served }, "replace");
   });
 
-  // `relative`: the dates window is placed against this row (as wide as it on a phone).
+  // The dates window hangs from the row of controls: as wide as it on a phone, and ending at
+  // its right edge otherwise.
+  const controlsRow = useRef<HTMLDivElement>(null);
   // The days with games, for the calendar's dots. The overview's heatmap asks for the same
   // thing, so this is usually already in hand; it reaches back a year, like the heatmap.
   const activity = useQuery({ queryKey: ["activity", username], queryFn: () => api<Activity>(`/users/${username}/activity`) });
   const played = useMemo(() => new Set(activity.data?.days.filter((day) => day.games > 0).map((day) => day.date)), [activity.data]);
 
   const controls = (
-    <div className="relative flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
+    <div ref={controlsRow} className="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
       {CUSTOM_MODE && (
         <Segmented
           label="Type of game"
@@ -225,6 +208,7 @@ export function GameHistory({ username, record }: { username: string; record: nu
         to={view.to}
         today={query.data?.today}
         marked={played}
+        anchor={controlsRow}
         onPreset={(dates) => change({ dates, from: "", to: "" })}
         onRange={(from, to) => change({ dates: "custom", from, to })}
       />
@@ -250,7 +234,7 @@ export function GameHistory({ username, record }: { username: string; record: nu
     );
   } else if (query.data.total === 0) {
     body = (
-      <div className={`flex flex-col items-center gap-3 py-8 transition-opacity duration-150 ${query.isPlaceholderData ? "opacity-60" : ""}`}>
+      <div className={cn("flex flex-col items-center gap-3 py-8 transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}>
         <p className="text-sm text-muted">{isFiltered(view) ? "No games match these filters" : "No games yet"}</p>
         {isFiltered(view) && (
           <Button size="sm" onClick={() => show(DEFAULT_HISTORY, "replace")}>
@@ -273,7 +257,7 @@ export function GameHistory({ username, record }: { username: string; record: nu
               <ColumnHeader label="Score" order={!byScore ? null : view.sort === "score_asc" ? "ascending" : "descending"} onSort={sortByScore} arrowFirst />
             </div>
           </div>
-          <div role="rowgroup" className={`divide-y divide-border border-t border-border transition-opacity duration-150 ${query.isPlaceholderData ? "opacity-60" : ""}`}>
+          <div role="rowgroup" className={cn("divide-y divide-border border-t border-border transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}>
             {items.map((game) => (
               <div key={game.id}>
                 <GameRow game={game} today={today} isRecord={game.is_ranked && record !== null && game.score === record} />
@@ -292,8 +276,8 @@ export function GameHistory({ username, record }: { username: string; record: nu
   }
 
   return (
-    <Card title="Match history" aside={controls} className={query.isPending ? `flex flex-col ${CARD_FILL}` : ""}>
+    <TitledCard title="Match history" aside={controls} className={query.isPending ? `flex flex-col ${CARD_FILL}` : ""}>
       {body}
-    </Card>
+    </TitledCard>
   );
 }

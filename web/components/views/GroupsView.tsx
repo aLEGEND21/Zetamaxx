@@ -4,13 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/Button";
-import { Skeleton } from "@/components/Skeleton";
-import { Card, EmptyState, ErrorNote, PageShell } from "@/components/ui";
+import { EmptyState, ErrorNote, PageShell, TitledCard } from "@/components/layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, errorMessage } from "@/lib/api";
 import type { GroupDetail, GroupSummary } from "@/lib/types";
-
-const INPUT = "h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm";
 
 function CreateGroup() {
   const router = useRouter();
@@ -35,22 +35,12 @@ function CreateGroup() {
       }}
     >
       <div>
-        <label htmlFor="group-name" className="mb-1 block text-xs text-muted">
-          Name
-        </label>
-        <input id="group-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={INPUT} />
+        <Label htmlFor="group-name">Name</Label>
+        <Input id="group-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
       </div>
       <div>
-        <label htmlFor="group-description" className="mb-1 block text-xs text-muted">
-          Description (optional)
-        </label>
-        <input
-          id="group-description"
-          value={description}
-          maxLength={280}
-          onChange={(e) => setDescription(e.target.value)}
-          className={INPUT}
-        />
+        <Label htmlFor="group-description">Description (optional)</Label>
+        <Input id="group-description" value={description} maxLength={280} onChange={(e) => setDescription(e.target.value)} />
       </div>
       <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ""}>
         Create group
@@ -69,7 +59,7 @@ export function GroupsView() {
   return (
     <PageShell title="Groups">
       <div className="grid gap-4 md:grid-cols-[1fr_320px]">
-        <Card title="Your groups">
+        <TitledCard title="Your groups">
           {groups.isPending ? (
             <Skeleton className="h-24" />
           ) : groups.isError ? (
@@ -97,10 +87,10 @@ export function GroupsView() {
               ))}
             </ul>
           )}
-        </Card>
-        <Card title="Create a group" className="self-start">
+        </TitledCard>
+        <TitledCard title="Create a group" className="self-start">
           <CreateGroup />
-        </Card>
+        </TitledCard>
       </div>
     </PageShell>
   );

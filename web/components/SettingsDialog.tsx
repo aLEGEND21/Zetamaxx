@@ -1,8 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { readClassic, readSettings, saveClassic, saveSettings } from "@/lib/prefs";
 import { setSettingsOpen, useSettingsOpen } from "@/lib/settingsDialog";
+import { cn } from "@/lib/utils";
 import {
   DURATIONS,
   OP_LABELS,
@@ -16,7 +25,6 @@ import {
   type Range,
 } from "@/lib/settings";
 import { CrownIcon } from "./BestBadge";
-import { Button } from "./Button";
 import { useToast } from "./Toasts";
 
 /** What sits under each operation's name: ranges of its own (shared with the operation that
@@ -55,7 +63,7 @@ function RangeFields({
 }) {
   const invalid = !disabled && !rangeIsValid(value);
   const field = (index: 0 | 1, name: string) => (
-    <input
+    <Input
       type="number"
       inputMode="numeric"
       min={RANGE_MIN}
@@ -71,10 +79,8 @@ function RangeFields({
         onChange(next);
       }}
       // Small and quiet, a detail under the operation's name; wide enough for four digits.
-      // No spinner arrows: they would not fit.
-      className={`nums h-7 w-10 rounded-md border bg-surface text-center text-sm text-text transition-colors duration-150 [appearance:textfield] sm:w-12 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
-        invalid ? "border-danger" : "border-border hover:border-muted"
-      }`}
+      // No spinner arrows: they would not fit. A locked pair is dimmed by its row, not here.
+      className="nums h-7 w-10 rounded-md px-0 text-center [appearance:textfield] hover:border-muted disabled:cursor-default disabled:opacity-100 aria-invalid:hover:border-danger sm:w-12 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
     />
   );
   return (
@@ -95,41 +101,10 @@ function RangeFields({
   );
 }
 
-/** The window's checkbox: the native one, restyled, with a drawn tick. */
-function Checkbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <span className="relative flex">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="peer h-[18px] w-[18px] appearance-none rounded-[5px] border border-border bg-surface transition-colors duration-150 checked:border-accent-ink checked:bg-accent-ink hover:border-muted checked:hover:border-accent-ink"
-      />
-      <svg
-        viewBox="0 0 18 18"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 text-white opacity-0 peer-checked:opacity-100"
-      >
-        <path d="M4.75 9.5l2.75 2.75 5.75-6" />
-      </svg>
-    </span>
-  );
-}
+/** A checkbox with its name beside it, as one label. */
+const CHECK_LABEL = "mb-0 flex w-fit items-center gap-2.5 text-sm font-medium text-text";
 
-function CloseIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-      <path d="M4 4l8 8M12 4l-8 8" />
-    </svg>
-  );
-}
-
-function SettingsForm({ close }: { close: () => void }) {
+function SettingsForm() {
   const toast = useToast();
   const saveButton = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState(() => cloneSettings(readSettings()));
@@ -155,60 +130,39 @@ function SettingsForm({ close }: { close: () => void }) {
         setSettingsOpen(false, true);
       }}
     >
-      <div className="flex items-start justify-between gap-3 px-5 pt-5">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h2 id="settings-title" className="text-base font-semibold">
-            Game settings
-          </h2>
-          {/* What these settings make, changing as they are edited. A filled chip with no border,
-              so it does not pass for a control; hovering it says why. */}
-          <span
-            role="status"
-            data-testid="settings-status"
-            title="Ranked games use the default settings"
-            className={`inline-flex h-6 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium ${
-              ranked ? "bg-accent/10 text-accent-ink" : "bg-border/50 text-muted"
-            }`}
-          >
-            {ranked && <CrownIcon />}
-            {ranked ? "Ranked" : "Custom"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close"
-          className="-mr-2 -mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-border/40 hover:text-text"
-        >
-          <CloseIcon />
-        </button>
-      </div>
+      {/* As tall as the close button beside it reaches, so the list below starts clear of it. */}
+      <DialogHeader className="min-h-[30px] content-start">
+        <DialogTitle>Game settings</DialogTitle>
+        {/* What these settings make, changing as they are edited. A filled chip with no border,
+            so it does not pass for a control; hovering it says why. */}
+        <Badge variant={ranked ? "tint" : "quiet"} role="status" data-testid="settings-status" title="Ranked games use the default settings">
+          {ranked && <CrownIcon />}
+          {ranked ? "Ranked" : "Custom"}
+        </Badge>
+      </DialogHeader>
 
       {/* One list, top to bottom. Space does the grouping: there are no rules, and only the
           number fields and the duration control have boxes. */}
-      <div className="px-5 pt-5">
+      <div className="pt-5">
         <p id="settings-duration" className="mb-2 text-xs text-muted">
           Duration
         </p>
-        <div
-          role="group"
+        {/* One of them is always chosen: pressing the chosen one again changes nothing. */}
+        <ToggleGroup
           aria-labelledby="settings-duration"
-          className="inline-flex h-8 divide-x divide-border rounded-lg border border-border"
+          value={[String(draft.duration)]}
+          onValueChange={(chosen) => {
+            const duration = DURATIONS.find((each) => String(each) === chosen[0]);
+            if (duration !== undefined) update((next) => (next.duration = duration));
+          }}
+          variant="joined"
         >
           {DURATIONS.map((duration) => (
-            <button
-              key={duration}
-              type="button"
-              aria-pressed={draft.duration === duration}
-              onClick={() => update((next) => (next.duration = duration))}
-              className={`nums px-3 text-sm transition-colors duration-150 first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:-outline-offset-2 ${
-                draft.duration === duration ? "bg-accent/10 text-accent-ink" : "text-text hover:bg-border/40"
-              }`}
-            >
+            <Toggle key={duration} value={String(duration)} variant="joined" size="fill">
               {duration}s
-            </button>
+            </Toggle>
           ))}
-        </div>
+        </ToggleGroup>
 
         <p id="settings-operations" className="mb-2.5 mt-6 text-xs text-muted">
           Operations
@@ -222,21 +176,17 @@ function SettingsForm({ close }: { close: () => void }) {
               "sharedWith" in row && !on && !draft.ops[row.sharedWith] && rangeIsValid(draft[row.op].a) && rangeIsValid(draft[row.op].b);
             return (
               <li key={row.op}>
-                <label className="flex w-fit items-center gap-2.5 text-sm font-medium">
-                  <Checkbox checked={on} onChange={(checked) => update((next) => (next.ops[row.op] = checked))} />
+                <Label className={CHECK_LABEL}>
+                  <Checkbox checked={on} onCheckedChange={(checked) => update((next) => (next.ops[row.op] = checked))} />
                   {OP_LABELS[row.op]}
-                </label>
+                </Label>
                 {/* The line under the name starts where the name does, not at the checkbox. */}
                 {"reverses" in row ? (
-                  <p className={`mt-1.5 pl-7 text-xs text-muted transition-opacity duration-150 ${on ? "" : "opacity-50"}`}>
+                  <p className={cn("mt-1.5 pl-7 text-xs text-muted transition-opacity duration-150", !on && "opacity-50")}>
                     {OP_LABELS[row.reverses]} problems in reverse
                   </p>
                 ) : (
-                  <div
-                    className={`mt-1.5 flex flex-wrap items-center gap-y-1.5 pl-7 text-sm text-muted transition-opacity duration-150 ${
-                      locked ? "opacity-50" : ""
-                    }`}
-                  >
+                  <div className={cn("mt-1.5 flex flex-wrap items-center gap-y-1.5 pl-7 text-sm text-muted transition-opacity duration-150", locked && "opacity-50")}>
                     <RangeFields
                       label={`${OP_LABELS[row.op]}, first number`}
                       value={draft[row.op].a}
@@ -257,10 +207,10 @@ function SettingsForm({ close }: { close: () => void }) {
           })}
         </ul>
         <p className="mb-2.5 mt-5 text-xs text-muted">Display</p>
-        <label className="flex w-fit items-center gap-2.5 text-sm font-medium">
-          <Checkbox checked={classic} onChange={setClassic} />
+        <Label className={CHECK_LABEL}>
+          <Checkbox checked={classic} onCheckedChange={setClassic} />
           Yadu mode
-        </label>
+        </Label>
         <p className="mt-1.5 pl-7 text-xs text-muted">Zetamac game screen - you&apos;re welcome Yadu</p>
 
         {/* A mistake in the form shows on this line, under everything and just above the buttons.
@@ -270,73 +220,56 @@ function SettingsForm({ close }: { close: () => void }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-3 px-5 pb-5 pt-3">
+      <DialogFooter>
         {/* Only there when there is something to reset. */}
         {!ranked && (
-          <button
-            type="button"
+          <Button
+            variant="link"
+            size="sm"
             onClick={() => {
               setDraft(cloneSettings(STANDARD));
               // This button is about to go, so focus moves on to Save (once it can take it:
-              // a mistake in the form had it disabled).
-              requestAnimationFrame(() => saveButton.current?.focus());
+              // a mistake in the form had it disabled). Two frames on: when the focused control
+              // goes, the window takes focus itself for the next frame (Base UI), and would win.
+              requestAnimationFrame(() => requestAnimationFrame(() => saveButton.current?.focus()));
             }}
             // At the far left, under the list: a separate action from closing the window, and quieter.
-            className="mr-auto h-8 rounded-lg text-xs text-accent-ink underline-offset-4 hover:underline"
+            className="mr-auto px-0 text-xs"
           >
             Reset to ranked
-          </button>
+          </Button>
         )}
         {/* Kept together, so on a very narrow screen they move to the next line as a pair. */}
         <span className="flex gap-2">
-          <Button size="sm" onClick={close} className="hover:bg-bg">
-            Cancel
-          </Button>
+          <DialogClose render={<Button size="sm" className="hover:bg-bg" />}>Cancel</DialogClose>
           <Button ref={saveButton} size="sm" type="submit" variant="primary" disabled={!!problem}>
             Save
           </Button>
         </span>
-      </div>
+      </DialogFooter>
     </form>
   );
 }
 
 /** The game settings window: the duration, the operations and the number ranges, with a chip
- *  saying whether those settings make a ranked game or a custom one. Opened from the header (lib/settingsDialog.ts). Guests can use it too. */
+ *  saying whether those settings make a ranked game or a custom one. Opened from the header
+ *  (lib/settingsDialog.ts). Guests can use it too.
+ *
+ *  Escape, the cross, Cancel and a press on the dimmed page (one that both starts and ends
+ *  there, so a drag out of a field does not count) all close it without saving. */
 export function SettingsDialog() {
   const open = useSettingsOpen();
-  const ref = useRef<HTMLDialogElement>(null);
-  // A click closes the window only if it both started and ended on the backdrop, so a drag
-  // that starts or ends inside the window (selecting text in a field, say) does not.
-  const pressedBackdrop = useRef(false);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
+  const popup = useRef<HTMLDivElement>(null);
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="settings-title"
-      onClose={() => setSettingsOpen(false)}
-      onMouseDown={(event) => (pressedBackdrop.current = event.target === event.currentTarget)}
-      onClick={(event) => {
-        // The backdrop is part of this element, so the target alone does not say where the
-        // press was let go: a press outside released inside also reports the dialog.
-        const box = event.currentTarget.getBoundingClientRect();
-        const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-        if (pressedBackdrop.current && event.target === event.currentTarget && outside) setSettingsOpen(false);
-      }}
-      // Pinned near the top rather than centred, so it sits in the same place on every screen height.
-      // The fade is on the window itself: on something inside it, the slide would overflow the
-      // window for a moment and flash a scrollbar.
-      className="fade-in mx-auto mb-auto mt-[10vh] max-h-[calc(100dvh-10vh-1rem)] w-[calc(100%-2rem)] max-w-[26rem] overflow-y-auto rounded-card border border-border bg-surface p-0 text-text backdrop:bg-black/30"
-    >
-      {/* Mounted only while open, so it always starts from what is saved. */}
-      {open && <SettingsForm close={() => setSettingsOpen(false)} />}
-    </dialog>
+    <Dialog open={open} onOpenChange={(next) => setSettingsOpen(next)}>
+      <DialogContent
+        ref={popup}
+        // The cross takes focus first, as the window's first control would; it is drawn last.
+        initialFocus={() => popup.current?.querySelector<HTMLElement>('[aria-label="Close"]') ?? true}
+      >
+        {/* Mounted only while open, so it always starts from what is saved. */}
+        <SettingsForm />
+      </DialogContent>
+    </Dialog>
   );
 }

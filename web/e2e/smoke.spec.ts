@@ -49,7 +49,7 @@ test("sign in, play, see the game on the profile, and (when groups are on) compa
 
   // The game shows up on the player's profile.
   await one.page.goto(`/u/${one.username}`);
-  const pbTile = one.page.locator("div", { has: one.page.getByText("Personal record", { exact: true }) }).last();
+  const pbTile = one.page.locator("section", { has: one.page.getByText("Personal record", { exact: true }) }).last();
   await expect(pbTile).toContainText(String(scoreOne));
   // The match history is the profile's Games page.
   await one.page.getByRole("link", { name: "Games", exact: true }).click();

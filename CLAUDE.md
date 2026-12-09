@@ -26,7 +26,7 @@ push to `main`, and a failure blocks the deploy.
   - `app/services/`: `validation` (game submission), `stats`, `visibility`, `localtime`, `clerk`
   - `app/game/`: `prng`, `generator`, `settings`, `fixture` (regenerates the shared fixture)
   - `app/auth.py`: Clerk JWT verification and the `optional_user` / `require_user` dependencies
-- `web/`: Next.js 16, React 19, Tailwind 4, TanStack Query, Recharts, Clerk.
+- `web/`: Next.js 16, React 19, Tailwind 4, shadcn/ui (on Base UI), TanStack Query, Recharts, Clerk.
   - `app/`: routes. `components/views/`: one client view per page. `components/charts/`: charts.
   - `lib/`: `prng`, `generator`, `engine`, `timer` (game logic), `api` (fetch wrapper), `pending`
     (queued saves and guest claims), `dates`, `types` (API response shapes)
@@ -85,7 +85,7 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
   score in the top corners and a band across the page, holding the problem and a boxed answer
   field on one line during a game and the score afterwards. It is not part of the game's settings, is never sent to the server and never makes a
   game custom. While it is on, `Game` sets `data-classic` on `<html>`, and `globals.css` takes
-  the header out of the page until the top edge is hovered or the header is focused; it then
+  the header out of the page until the top edge is hovered or the header is focused (not while the settings window is open: the page under it, header included, is out of reach); it then
   slides down from the top, over the clock and score (only where a pointer can hover; on a touch
   screen the header stays). Other pages, and the results page of a saved game, are unchanged.
   - That screen copies the owner's mockup (sizes then tuned by the owner), so the Design section
@@ -115,7 +115,8 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
   saved afterwards use the new zone.
 - Backend tests run with `TZ=Asia/Tokyo` to catch mistakes here.
 - Frontend: never pass a `YYYY-MM-DD` string to `new Date()` (it shifts a day in US timezones). Use
-  the day-number helpers in `web/lib/dates.ts`.
+  the day-number helpers in `web/lib/dates.ts`. A calendar widget's `Date` objects are made and
+  read only with `toCalendarDate` / `fromCalendarDate` there.
 - The one place the viewer's own clock is used is the friends page: "active 2w ago", when a
   request was sent and the feed's dates and times come from the UTC moments (`finished_at` on a game, `last_played_at` on a friend, `requested_at` on a request) read in
   the viewer's zone (`viewerLocal`, `formatAgo` in `web/lib/format.ts`). Everything about a single
@@ -133,8 +134,8 @@ username (`UserBrief.of(user, named=False)`).
 numbered page (`GET /api/games` takes `page` and answers with `total`, `page`, `pages`; a page past
 the end comes back as the last one). The feeds (friends, groups) keep "more" buttons and cursors.
 - The card's heading has two controls: All / Ranked / Custom, and one dates button
-  (`components/DateRangePicker.tsx`, hand-made like the app's other menus: there is no UI
-  library). It opens a window with the presets beside a calendar (two months from `md`, one below;
+  (`components/DateRangePicker.tsx`: `ui/popover` around `ui/calendar`, which is
+  react-day-picker; its today is the player's). It opens a window with the presets beside a calendar (two months from `md`, one below;
   on a phone the presets sit above it). A preset applies at once; on the calendar the first day
   pressed starts a range and the second ends it. Days after the player's today cannot be chosen,
   and a day with games has a dot under it (from the activity data, so a year back).
@@ -172,7 +173,9 @@ friends list and the feed of friends' ranked games.
   accepts, a grey cross declines or cancels). Its heading holds the search field; the results
   list is exactly as wide as the field (so the buttons in it are the small accent-coloured form,
   `FriendButton compact`), and sending a request empties the field. Each friend's row on the
-  leaderboard ends with a three-dot menu whose one item removes them; the record sits just left
+  leaderboard ends with a three-dot menu whose one item removes them (`ui/dropdown-menu`, not
+  modal; the search results under the field are hand-made, because focus must stay in the
+  field); the record sits just left
   of it. A player with no friends has no rank on their own row, and a dashed "Add a friend to
   compare" row under it that focuses the search field. "Recent games" is the feed, in its own
   column. No card has rules between its rows: spacing separates them.
@@ -253,6 +256,45 @@ on the one easing curve (`--ease`). Chart colours and line widths are in
 under white text, uses the darker `--accent-ink` (`text-accent-ink`, `bg-accent-ink`), which meets
 4.5:1 contrast. Spacing and control heights sit on a 4px grid. Keyboard shortcuts are shown as
 keycaps with `<kbd>`.
+
+**UI primitives are shadcn/ui** (style `base-nova`: Base UI underneath, not Radix), in
+`web/components/ui/`, each one restyled so that its default look is the app's. They are the app's
+own source now: edit them there. The app's composites sit outside that folder
+(`components/layout.tsx`: `PageShell`, `TitledCard`, `EmptyState`, `ErrorNote`;
+`components/Segmented.tsx`; `components/Toasts.tsx`).
+- **The app's colour names win over shadcn's.** `text-muted` is the grey text colour and
+  `bg-accent` / `text-accent` the blue; shadcn uses those two names for pale fills, so its stock
+  `bg-muted`, `bg-accent` and `*-accent-foreground` classes must be rewritten when code is copied
+  from its docs: a pale fill is `bg-bg`, grey text is `text-muted`. shadcn's other names
+  (`background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted-foreground`,
+  `destructive`, `input`, `ring`) are aliases of the app's palette in `globals.css`, but the
+  app's own names (`bg-bg`, `bg-surface`, `text-text`, `text-danger`, `border-border`) are what
+  the code is written in. Tailwind's radius scale is untouched (`rounded-lg` is 8px); there is no
+  `.dark` block.
+- Tailwind 4 borders default to the text colour, so a border always names its colour
+  (`border border-border`).
+- Focus is the one global outline in `globals.css`. Primitives carry no `ring-*` or
+  `outline-none` of their own, except on a window or menu's container.
+- Join classes with `cn` from `@/lib/utils` (it knows `rounded-card` and `max-w-content`).
+  `buttonVariants({ variant, size })` is the button look for a link.
+- Windows, menus and popovers arrive with the app's `.fade-in` and leave at once. Toasts are
+  sonner (`ui/sonner.tsx`), with its motion brought to 160 ms on `--ease` in `globals.css`.
+- A Base UI popup keeps an Escape that closes it to itself (`stopPropagation`). That is wanted
+  for the settings window and the dates window, but on the game's page Escape restarts the game,
+  so a popup that must not swallow it calls `details.allowPropagation()` in `onOpenChange`
+  (`CustomLabel`). A tooltip with `disableHoverablePopup` cannot be pressed either; `CustomLabel`
+  gives a tap-opened box `pointer-events-auto`.
+- A segmented control (`ToggleGroup`) is one Tab stop; the arrow keys move inside it.
+- Only primitives that something uses are kept in the folder. `Button` also has three borderless
+  variants for a control in a line of a list (`quiet`, `quiet-accent`, `tint`), a `link` variant
+  and two 28px sizes (`xs`, `icon-xs`).
+- Base UI's tooltip sets no `aria-describedby`; `CustomLabel` keeps its own hidden description.
+  The charts use Recharts directly, not shadcn's chart wrapper, which would change their look.
+- Icons are the app's hand-drawn SVGs (`components/ui/icons.tsx` has the shared ones); there is no
+  icon library.
+- Adding a primitive: `npx shadcn@latest add <name>` in `web/`, then restyle it to these rules
+  (the CLI writes shadcn's colour names, lucide icons and `import { cn } from "cn"`) and undo
+  whatever it changed in `globals.css`, `layout.tsx` and the Recharts version.
 
 The game screen must stay instant: state in refs, one render tick, the answer advances on the
 keystroke that completes it with no Enter key. There is no start screen: opening `/` starts a game

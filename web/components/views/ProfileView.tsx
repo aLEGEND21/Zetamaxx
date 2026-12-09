@@ -8,7 +8,9 @@ import { Heatmap } from "@/components/charts/Heatmap";
 import { PROGRESS_RANGES, ProgressLegend } from "@/components/charts/ProgressChart";
 import { useProfile } from "@/components/ProfileLayout";
 import { ProfileOverviewSkeleton, Skeleton } from "@/components/Skeleton";
-import { Card, EmptyState, ErrorNote, Segmented } from "@/components/ui";
+import { TitledCard, EmptyState, ErrorNote } from "@/components/layout";
+import { Card } from "@/components/ui/card";
+import { Segmented } from "@/components/Segmented";
 import { api, errorMessage } from "@/lib/api";
 import { formatScore, signed } from "@/lib/format";
 import type { Activity, ProgressRange, Series } from "@/lib/types";
@@ -21,11 +23,11 @@ const ProgressChart = dynamic(() => import("@/components/charts/ProgressChart").
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-card border border-border bg-surface p-4 sm:p-5">
+    <Card>
       <p className="text-xs text-muted">{label}</p>
       <p className="nums mt-1 text-2xl font-medium">{value}</p>
       {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
-    </div>
+    </Card>
   );
 }
 
@@ -44,7 +46,7 @@ function Charts({ username }: { username: string }) {
 
   return (
     <>
-      <Card
+      <TitledCard
         title="Ranked progress"
         aside={
           <div className="flex flex-wrap items-center gap-3">
@@ -69,9 +71,9 @@ function Charts({ username }: { username: string }) {
             <ProgressChart series={series.data} />
           </div>
         )}
-      </Card>
+      </TitledCard>
 
-      <Card title="Activity">
+      <TitledCard title="Activity">
         {activity.isPending ? (
           <Skeleton className="h-39" />
         ) : activity.isError ? (
@@ -79,7 +81,7 @@ function Charts({ username }: { username: string }) {
         ) : (
           <Heatmap activity={activity.data} />
         )}
-      </Card>
+      </TitledCard>
     </>
   );
 }

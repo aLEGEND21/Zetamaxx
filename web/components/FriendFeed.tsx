@@ -6,11 +6,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { api, errorMessage } from "@/lib/api";
 import { formatLocalDateTime, viewerLocal } from "@/lib/format";
 import type { GameSummary, Page } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 import { CrownIcon } from "./BestBadge";
-import { Button } from "./Button";
+import { Button } from "@/components/ui/button";
 import { CARD_MIN_FILL, SkeletonRows } from "./Skeleton";
-import { Card, ErrorNote } from "./ui";
+import { TitledCard, ErrorNote } from "@/components/layout";
 import { displayName } from "./UserLink";
 
 /** How many games show at first on a narrow screen, and how many more each "Show more" adds. */
@@ -40,7 +41,7 @@ function GameLine({ game, isRecord }: { game: GameSummary; isRecord: boolean }) 
         <span className="block truncate text-sm font-medium">{displayName(game.user)}</span>
         <span className="block text-xs text-muted">{formatLocalDateTime(viewerLocal(game.finished_at))}</span>
       </span>
-      <span title={isRecord ? "Personal record" : undefined} className={`nums flex items-center gap-1 text-lg font-medium ${isRecord ? "text-accent-ink" : ""}`}>
+      <span title={isRecord ? "Personal record" : undefined} className={cn("nums flex items-center gap-1 text-lg font-medium", isRecord && "text-accent-ink")}>
         {isRecord && <CrownIcon />}
         {game.score}
         {isRecord && <span className="sr-only"> (personal record)</span>}
@@ -55,11 +56,11 @@ function GameLine({ game, isRecord }: { game: GameSummary; isRecord: boolean }) 
  *
  *  On a wide screen the card ends exactly where the window does and holds as many games as fit.
  *  "Show more" then lets it grow down the page; its height never changes the cards beside it. */
-export function FriendFeed({ records, title, className = "" }: { records: Record<string, number | null>; title: ReactNode; className?: string }) {
+export function FriendFeed({ records, title, className }: { records: Record<string, number | null>; title: ReactNode; className?: string }) {
   return (
-    <Card title={title} className={`flex flex-col md:self-start ${CARD_MIN_FILL} ${className}`}>
+    <TitledCard title={title} className={cn("flex flex-col md:self-start", CARD_MIN_FILL, className)}>
       <FeedList records={records} />
-    </Card>
+    </TitledCard>
   );
 }
 

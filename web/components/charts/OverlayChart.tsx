@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Toggle } from "@/components/ui/toggle";
 import { displayName } from "@/components/UserLink";
 import { dayNumber, fromDayNumber } from "@/lib/dates";
 import { formatLocalDate } from "@/lib/format";
@@ -128,16 +129,14 @@ export function OverlayChart({ data }: { data: GroupSeries }) {
           const slot = slotOf(member.user.username);
           const on = slot >= 0;
           return (
-            <button
+            <Toggle
               key={member.user.username}
-              type="button"
-              aria-pressed={on}
+              variant="pill"
+              size="fill"
+              pressed={on}
               disabled={!on && full}
               title={!on && full ? "Eight members at most. Switch one off first." : undefined}
-              onClick={() => toggle(member.user.username)}
-              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-                on ? "border-border bg-surface text-text" : "border-transparent bg-bg text-muted hover:text-text"
-              }`}
+              onPressedChange={() => toggle(member.user.username)}
             >
               <span
                 className="inline-block h-2.5 w-2.5 rounded-full border"
@@ -145,7 +144,7 @@ export function OverlayChart({ data }: { data: GroupSeries }) {
               />
               {displayName(member.user)}
               {member.points.length === 0 && <span className="text-muted">(no games)</span>}
-            </button>
+            </Toggle>
           );
         })}
       </div>

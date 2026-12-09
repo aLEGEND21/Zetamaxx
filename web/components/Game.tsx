@@ -12,7 +12,8 @@ import { isStandard, type GameSettings } from "@/lib/settings";
 import { setSettingsOpen, settingsWereSaved, useSettingsOpen } from "@/lib/settingsDialog";
 import { digitsOnly, displaySeconds } from "@/lib/timer";
 import { BestBadge } from "./BestBadge";
-import { Button } from "./Button";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { FinalScore, ResultsDetails, ResultsMode } from "./Results";
 import { ShareButton } from "./ShareButton";
 
@@ -270,8 +271,9 @@ export function Game() {
     if (before.playing || settingsWereSaved()) {
       queueMicrotask(() => void start());
     } else {
-      // The results stay. The browser hands focus back to the settings button; return it to
-      // "Play again", so Enter still plays again.
+      // The results stay. Base UI's dialog hands focus back to the settings button (when focus
+      // was still inside the window as it closed); return it to "Play again", so Enter still
+      // plays again.
       queueMicrotask(() => playAgainRef.current?.focus());
     }
   });
@@ -358,15 +360,17 @@ export function Game() {
     />
   );
   const restartButton = (
-    <button
+    // A quiet line of text, not a box: the ghost button without its height, weight or border.
+    <Button
       ref={restartRef}
-      type="button"
+      variant="ghost"
+      size="sm"
       onClick={() => void start()}
       aria-keyshortcuts="Escape"
-      className="mt-8 inline-flex items-center gap-2 rounded px-2 py-1 text-xs text-muted transition-colors hover:text-text"
+      className="mt-8 h-auto rounded border-0 px-2 py-1 text-xs font-normal"
     >
-      Restart <kbd>Esc</kbd>
-    </button>
+      Restart <Kbd>Esc</Kbd>
+    </Button>
   );
   // Waiting for the server's seed: a placeholder the size of a problem, so nothing jumps.
   // Its colour is passed in: classic mode's grey band needs a darker one than the page does.
