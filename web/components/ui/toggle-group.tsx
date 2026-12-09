@@ -15,9 +15,13 @@ const GROUP = {
 /** A row of segments, one or several of them chosen: the app's segmented control, 32px tall.
  *  `value` is a list (Base UI's way) even when only one can be chosen; `Segmented`
  *  (components/Segmented.tsx) wraps this for the usual single choice. The arrow keys move
- *  between segments. */
+ *  between segments.
+ *
+ *  Where the browser can, the highlight of the chosen segment is one shape that slides to the
+ *  next choice instead of each segment lighting up by itself: "Segmented controls" in
+ *  globals.css, which goes by `data-slot` and `data-variant` here. */
 function ToggleGroup({ className, variant = "track", ...props }: ToggleGroupPrimitive.Props & { variant?: keyof typeof GROUP }) {
-  return <ToggleGroupPrimitive data-slot="toggle-group" className={cn(GROUP[variant], className)} {...props} />;
+  return <ToggleGroupPrimitive data-slot="toggle-group" data-variant={variant} className={cn(GROUP[variant], className)} {...props} />;
 }
 
 function ToggleGroupItem({ className, ...props }: TogglePrimitive.Props) {

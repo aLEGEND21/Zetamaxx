@@ -303,6 +303,60 @@ html[data-account] .account-wait-bar {
   animation: tick-draw 160ms var(--ease) both;
 }
 
+/* Segmented controls (components/ui/toggle-group.tsx): the chosen segment's highlight slides to
+   the next choice. CSS anchor positioning, no script: the pressed segment is the anchor, and
+   one shape drawn behind the segments sits exactly on it; its insets are what move. A browser
+   without anchor positioning skips all of this and lights each segment up by itself, as the
+   segment's own classes say; one that has it but cannot animate it (Firefox) moves the shape at
+   once. `anchor-scope` keeps each control's shape on its own segments when a page has several.
+   Not for a group where several can be chosen; and while none is chosen, nothing is drawn. */
+@supports (anchor-scope: --segment) and (position-anchor: --segment) {
+  [data-slot="toggle-group"]:not([data-multiple]) {
+    position: relative;
+    isolation: isolate;
+    anchor-scope: --segment;
+  }
+
+  [data-slot="toggle-group"]:not([data-multiple]) > [data-pressed] {
+    anchor-name: --segment;
+    /* The shape behind it is the highlight now. */
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  [data-slot="toggle-group"]:not([data-multiple]):has(> [data-pressed])::before {
+    content: "";
+    position: absolute;
+    position-anchor: --segment;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    z-index: -1;
+    pointer-events: none;
+    /* The look of a chosen segment (`segment` in components/ui/toggle.tsx). */
+    border-radius: 6px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+
+  /* The joined row (the settings window's durations): a blue tint with square corners, cut to
+     the row's rounded ends by the row itself. Its focus rings are drawn inside the segments, so
+     nothing of them is cut off. */
+  [data-slot="toggle-group"][data-variant="joined"]:not([data-multiple]) {
+    overflow: hidden;
+  }
+
+  [data-slot="toggle-group"][data-variant="joined"]:not([data-multiple]):has(> [data-pressed])::before {
+    border-radius: 0;
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+    box-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="toggle-group"]::before {
+      transition: inset 150ms var(--ease);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html[data-classic] .site-header,
   html[data-classic] .site-header::after {

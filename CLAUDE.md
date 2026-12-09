@@ -289,7 +289,12 @@ own source now: edit them there. The app's composites sit outside that folder
   so a popup that must not swallow it calls `details.allowPropagation()` in `onOpenChange`
   (`CustomLabel`). A tooltip with `disableHoverablePopup` cannot be pressed either; `CustomLabel`
   gives a tap-opened box `pointer-events-auto`.
-- A segmented control (`ToggleGroup`) is one Tab stop; the arrow keys move inside it.
+- A segmented control (`ToggleGroup`) is one Tab stop; the arrow keys move inside it. Its
+  highlight slides between choices with CSS anchor positioning ("Segmented controls" in
+  `globals.css`, no script): the pressed segment is the anchor of one shape behind the row.
+  Without anchor positioning each segment lights up by itself; Firefox has it but cannot
+  animate it, so there the shape moves at once.
+- The dev server can miss an edit to `globals.css`; if a rule is not served, save the file again.
 - Only primitives that something uses are kept in the folder. `Button` also has three borderless
   variants for a control in a line of a list (`quiet`, `quiet-accent`, `tint`), a `link` variant
   and two 28px sizes (`xs`, `icon-xs`).
