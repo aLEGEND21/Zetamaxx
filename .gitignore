@@ -28,3 +28,6 @@ playwright-report/
 playwright/.clerk/
 
 .DS_Store
+
+# Claude Code's local settings and worktrees
+.claude/
