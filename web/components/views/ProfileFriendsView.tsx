@@ -471,6 +471,7 @@ function OwnFriends() {
         title={<LevelTitle>Recent games</LevelTitle>}
         className="min-w-0 md:col-span-2"
         records={Object.fromEntries(list.map((friend) => [friend.user.username, friend.pb]))}
+        now={now}
       />
     </div>
   );

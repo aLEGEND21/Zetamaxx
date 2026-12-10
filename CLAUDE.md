@@ -181,7 +181,8 @@ friends list and the feed of friends' ranked games.
   column. No card has rules between its rows: spacing separates them.
 - The feed is every ranked game by every friend, newest first, one to a line like a player's
   match history (`FriendFeed.tsx`): the player, the date and time on the viewer's clock, the
-  score. Nothing is grouped or folded. On a wide screen the feed's card ends
+  score. The time is worded as in the match history ("Today at …", "Yesterday at …", then the
+  date), but today is the viewer's day here, not the friend's. Nothing is grouped or folded. On a wide screen the feed's card ends
   where the window does, whatever is beside it, and holds as many games as fit: twenty at most,
   never fewer than three. On a narrow screen it shows ten. "Show more" sits at the foot of the
   card, adds ten at a time and lets the card run on down the page without changing the cards

@@ -4,7 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { formatLocalDateTime, viewerLocal } from "@/lib/format";
+import { formatGameTime, viewerLocal } from "@/lib/format";
 import type { GameSummary, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
@@ -27,9 +27,10 @@ const BELOW = 96;
 const BUTTON = 44;
 
 /** One game: a line that opens its results, laid out like a line of a player's match history
- *  with the player on it. The date and time are on the viewer's own clock, like the rest of
- *  this page. */
-function GameLine({ game, isRecord }: { game: GameSummary; isRecord: boolean }) {
+ *  with the player on it, and dated the same way ("Today at …", "Yesterday at …", then the
+ *  date). The date and time are on the viewer's own clock, like the rest of this page, so
+ *  `today` is the viewer's date, not the friend's. */
+function GameLine({ game, today, isRecord }: { game: GameSummary; today: string; isRecord: boolean }) {
   return (
     <Link
       href={`/results/${game.id}`}
@@ -39,7 +40,7 @@ function GameLine({ game, isRecord }: { game: GameSummary; isRecord: boolean }) 
       <Avatar user={game.user} size={28} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{displayName(game.user)}</span>
-        <span className="block text-xs text-muted">{formatLocalDateTime(viewerLocal(game.finished_at))}</span>
+        <span className="block text-xs text-muted">{formatGameTime(viewerLocal(game.finished_at), today)}</span>
       </span>
       <span title={isRecord ? "Personal record" : undefined} className={cn("nums flex items-center gap-1 text-lg font-medium", isRecord && "text-accent-ink")}>
         {isRecord && <CrownIcon />}
@@ -52,19 +53,20 @@ function GameLine({ game, isRecord }: { game: GameSummary; isRecord: boolean }) 
 
 /** The card of friends' ranked games: every game by every friend, newest first, one to a line,
  *  like a player's match history. `records` is each friend's record by username, to mark the
- *  games that match it.
+ *  games that match it; `now` is the page's one reading of the clock, which decides what
+ *  "today" is for every line.
  *
  *  On a wide screen the card ends exactly where the window does and holds as many games as fit.
  *  "Show more" then lets it grow down the page; its height never changes the cards beside it. */
-export function FriendFeed({ records, title, className }: { records: Record<string, number | null>; title: ReactNode; className?: string }) {
+export function FriendFeed({ records, now, title, className }: { records: Record<string, number | null>; now: number; title: ReactNode; className?: string }) {
   return (
     <TitledCard title={title} className={cn("flex flex-col md:self-start", CARD_MIN_FILL, className)}>
-      <FeedList records={records} />
+      <FeedList records={records} today={viewerLocal(new Date(now).toISOString()).slice(0, 10)} />
     </TitledCard>
   );
 }
 
-function FeedList({ records }: { records: Record<string, number | null> }) {
+function FeedList({ records, today }: { records: Record<string, number | null>; today: string }) {
   const [extra, setExtra] = useState(0);
   const query = useInfiniteQuery({
     queryKey: ["games", "/friends/feed"],
@@ -145,7 +147,7 @@ function FeedList({ records }: { records: Record<string, number | null> }) {
           const record = records[game.user.username] ?? null;
           return (
             <li key={game.id} className="appear">
-              <GameLine game={game} isRecord={record != null && game.score >= record} />
+              <GameLine game={game} today={today} isRecord={record != null && game.score >= record} />
             </li>
           );
         })}
