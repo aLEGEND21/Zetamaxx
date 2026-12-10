@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { formatGameTime, viewerLocal } from "@/lib/format";
 import type { GameSummary, Page } from "@/lib/types";
@@ -10,21 +10,9 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 import { CrownIcon } from "./BestBadge";
 import { Button } from "@/components/ui/button";
-import { CARD_MIN_FILL, SkeletonRows } from "./Skeleton";
+import { CARD_MIN_FILL, Skeleton, SkeletonRows } from "./Skeleton";
 import { TitledCard, ErrorNote } from "@/components/layout";
 import { displayName } from "./UserLink";
-
-/** How many games show at first on a narrow screen, and how many more each "Show more" adds. */
-const GAMES = 10;
-/** The most shown at first on a wide screen, where the card is filled to the bottom of the window. */
-const MOST = 20;
-/** The fewest shown at first, however short the window. */
-const FEWEST = 3;
-/** Room kept under the last game: "Show more", the card's edge and the page's bottom padding. */
-const BELOW = 96;
-/** How much of that the games can have when there is nothing more to show: "Show more" itself and
- *  the last line's own padding, which the list draws back in. */
-const BUTTON = 44;
 
 /** One game: a line that opens its results, laid out like a line of a player's match history
  *  with the player on it, and dated the same way ("Today at …", "Yesterday at …", then the
@@ -54,20 +42,18 @@ function GameLine({ game, today, isRecord }: { game: GameSummary; today: string;
 /** The card of friends' ranked games: every game by every friend, newest first, one to a line,
  *  like a player's match history. `records` is each friend's record by username, to mark the
  *  games that match it; `now` is the page's one reading of the clock, which decides what
- *  "today" is for every line.
+ *  "today" is for every line. `className` places the card's cell in the page's grid.
  *
- *  On a wide screen the card ends exactly where the window does and holds as many games as fit.
- *  "Show more" then lets it grow down the page; its height never changes the cards beside it. */
+ *  The list scrolls inside the card, and more games arrive as its end comes near: the page
+ *  itself never grows with it. There is no scrollbar; the games fade out towards an end of the
+ *  list that is out of sight. Beside the other cards (from `md`) the card is as tall as its
+ *  games, up to the height of those cards together: it is laid over its cell, not in it, so
+ *  the row of the grid is sized by its neighbours alone and the card can be no taller than
+ *  that. With no games to show (none yet, loading, or failed) the card is in its cell as usual
+ *  and reaches the bottom of the window, whatever the height of the cards beside it. Under the other cards, on a narrow screen, the list is
+ *  as tall as its games up to a fixed height. */
 export function FriendFeed({ records, now, title, className }: { records: Record<string, number | null>; now: number; title: ReactNode; className?: string }) {
-  return (
-    <TitledCard title={title} className={cn("flex flex-col md:self-start", CARD_MIN_FILL, className)}>
-      <FeedList records={records} today={viewerLocal(new Date(now).toISOString()).slice(0, 10)} />
-    </TitledCard>
-  );
-}
-
-function FeedList({ records, today }: { records: Record<string, number | null>; today: string }) {
-  const [extra, setExtra] = useState(0);
+  const today = viewerLocal(new Date(now).toISOString()).slice(0, 10);
   const query = useInfiniteQuery({
     queryKey: ["games", "/friends/feed"],
     queryFn: ({ pageParam }) =>
@@ -75,103 +61,125 @@ function FeedList({ records, today }: { records: Record<string, number | null>; 
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
-  // Until "Show more" is pressed the list stops where the window does: `fit` is how many of the
-  // first games end above the bottom of the screen (null: all twenty, or not measured yet). Each press
-  // then adds ten more (`extra`), and the list grows past the screen like any other.
-  const [fit, setFit] = useState<number | null>(null);
-  const limit = (fit ?? MOST) + extra;
-  const list = useRef<HTMLDivElement>(null);
-  // Counts the window's resizes: each one measures again.
-  const [resizes, setResizes] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  /** The placeholder lines after the last game: when they come near the visible part of the
+   *  list, the next games are asked for. */
+  const more = useRef<HTMLDivElement>(null);
 
   const games = query.data?.pages.flatMap((page) => page.items) ?? [];
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
-  const short = games.length < limit;
+  const loaded = games.length;
   useEffect(() => {
-    if (short && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) fetchNextPage();
-  }, [short, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+    const root = scroller.current;
+    const end = more.current;
+    // Set up again after every page: if the end is still in view (a tall card, a short page),
+    // the observer's first report asks for the next one straight away.
+    if (!root || !end || isFetchingNextPage) return;
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && fetchNextPage(), { root, rootMargin: "0px 0px 240px 0px" });
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [loaded, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
-  const listed = games.length > 0;
-  const expanded = extra > 0;
-  const everything = !hasNextPage && games.length <= MOST;
-  useLayoutEffect(() => {
-    const element = list.current;
-    if (!element || expanded) return;
-    const measure = () => {
-      // On a narrow screen the feed sits under the other cards, far below the first screen:
-      // there is nothing to fit it to.
-      if (!window.matchMedia("(min-width: 768px)").matches) return setFit(GAMES);
-      const floor = window.innerHeight - window.scrollY - BELOW;
-      const lines = [...element.querySelectorAll("[data-game]")];
-      const above = (limit: number) => lines.filter((line) => line.getBoundingClientRect().bottom <= limit).length;
-      // These are all the games there are, and they fit once "Show more" is not there to make
-      // room for: show them, not a button that would only uncover the last one or two.
-      if (everything && above(floor + BUTTON) === lines.length) return;
-      const fitting = above(floor);
-      if (fitting < lines.length) setFit(Math.max(FEWEST, fitting));
-    };
-    measure();
-    // A resized window (in either direction) starts over from all twenty, and this runs again
-    // to measure them.
-    const startOver = () => {
-      setFit(null);
-      setResizes((count) => count + 1);
-    };
-    window.addEventListener("resize", startOver);
-    return () => window.removeEventListener("resize", startOver);
-  }, [listed, expanded, everything, resizes]);
+  // Which ends of the list are in sight. The list has no scrollbar (it would take room from
+  // the lines, or sit on top of the scores); an end that is out of sight is shown by the games
+  // fading out towards it instead.
+  const start = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const [inSight, setInSight] = useState({ start: true, end: true });
+  const listed = loaded > 0;
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || !start.current || !end.current) return;
+    const observer = new IntersectionObserver(
+      (entries) =>
+        setInSight((seen) => {
+          const next = { ...seen };
+          for (const entry of entries) next[entry.target === start.current ? "start" : "end"] = entry.isIntersecting;
+          return next;
+        }),
+      { root },
+    );
+    observer.observe(start.current);
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [listed]);
 
-  // Fills the card, which is as tall as the window allows (see FriendFeed below). Growing from
-  // nothing, not from its own height: the card's height is only a minimum, and twenty-four
-  // placeholder rows would otherwise stretch it.
-  if (query.isPending) return <SkeletonRows className="md:grow md:basis-0" />;
-  if (query.isError && !query.data) return <ErrorNote>{errorMessage(query.error)}</ErrorNote>;
-  if (games.length === 0) {
+  if (!listed) {
     return (
-      // In the middle of the card, however tall the leaderboard beside it has made it.
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center text-sm text-muted">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="7.5" cy="6.5" r="2.75" />
-          <path d="M2.5 16.5c0-2.6 2.2-4.5 5-4.5s5 1.9 5 4.5M13 4.1a2.75 2.75 0 0 1 0 4.8M14.8 12.3c1.6.6 2.7 2.1 2.7 4.2" />
-        </svg>
-        <p>Your friends&apos; ranked games will show up here.</p>
+      <div className={cn("md:self-start", className)}>
+        <TitledCard title={title} className={cn("flex flex-col", CARD_MIN_FILL)}>
+          {query.isPending ? (
+            // Growing from nothing, not from its own height: the card's height is only a
+            // minimum, and twenty-four placeholder rows would otherwise stretch it.
+            <SkeletonRows className="md:grow md:basis-0" />
+          ) : query.isError ? (
+            <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+          ) : (
+            // In the middle of the card.
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center text-sm text-muted">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="7.5" cy="6.5" r="2.75" />
+                <path d="M2.5 16.5c0-2.6 2.2-4.5 5-4.5s5 1.9 5 4.5M13 4.1a2.75 2.75 0 0 1 0 4.8M14.8 12.3c1.6.6 2.7 2.1 2.7 4.2" />
+              </svg>
+              <p>Your friends&apos; ranked games will show up here.</p>
+            </div>
+          )}
+        </TitledCard>
       </div>
     );
   }
 
   return (
-    <div ref={list} className="flex flex-1 flex-col">
-      {/* Drawn in by the first and last lines' own padding, like the leaderboard beside it. */}
-      <ul className="-my-2">
-        {games.slice(0, limit).map((game) => {
-          const record = records[game.user.username] ?? null;
-          return (
-            <li key={game.id} className="appear">
-              <GameLine game={game} today={today} isRecord={record != null && game.score >= record} />
-            </li>
-          );
-        })}
-      </ul>
-      {isFetchNextPageError ? (
-        // The games already shown stay; the rest can be asked for again.
-        <div className="mt-auto flex flex-col items-center gap-1 pt-5">
-          <p role="alert" className="text-center text-sm text-danger">
-            {errorMessage(query.error)}
-          </p>
-          <Button variant="ghost" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
-            {isFetchingNextPage ? "Loading…" : "Try again"}
-          </Button>
-        </div>
-      ) : (
-        (games.length > limit || hasNextPage) && (
-          // At the foot of the card, the card's own padding under it; any spare room is above it.
-          <div className="mt-auto flex justify-center pt-3">
-            <Button variant="ghost" size="sm" onClick={() => setExtra(extra + GAMES)} disabled={short && isFetchingNextPage}>
-              {short && isFetchingNextPage ? "Loading…" : "Show more"}
-            </Button>
+    <div className={cn("md:relative", className)}>
+      <TitledCard title={title} className="flex flex-col overflow-hidden md:absolute md:inset-x-0 md:top-0 md:max-h-full">
+        {/* The list and the two fades over its ends. It runs down to the card's own bottom edge,
+            so the games go out of sight there, and is as wide as the lines' hover fill, which
+            reaches 8px into the card's padding on each side. */}
+        <div className="relative -mx-2 -mt-3 -mb-4 flex min-h-0 flex-col sm:-mb-5">
+          {/* No scrollbar: see `inSight` above. Its padding stands in for the card's: under the
+              last game as much as under the last line of the leaderboard beside it, above the
+              first enough for a focus ring. Positioned: a line's text for screen readers is laid
+              out against it, and would otherwise stretch the page by the height of the games
+              scrolled out of sight. */}
+          <div ref={scroller} data-feed-scroll className="relative min-h-0 overflow-y-auto px-2 pt-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:max-h-120 sm:pb-3">
+            <div ref={start} />
+            <ul>
+              {games.map((game) => {
+                const record = records[game.user.username] ?? null;
+                return (
+                  <li key={game.id} className="appear">
+                    <GameLine game={game} today={today} isRecord={record != null && game.score >= record} />
+                  </li>
+                );
+              })}
+            </ul>
+            {isFetchNextPageError ? (
+              // The games already shown stay; the rest can be asked for again.
+              <div className="flex flex-col items-center gap-1 py-4">
+                <p role="alert" className="text-center text-sm text-danger">
+                  {errorMessage(query.error)}
+                </p>
+                <Button variant="ghost" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+                  {isFetchingNextPage ? "Loading…" : "Try again"}
+                </Button>
+              </div>
+            ) : (
+              hasNextPage && (
+                <div ref={more} aria-hidden="true" className="space-y-2 py-2">
+                  <Skeleton className="h-10" />
+                  <Skeleton className="h-10" />
+                </div>
+              )
+            )}
+            <div ref={end} />
           </div>
-        )
-      )}
+          <div aria-hidden="true" data-fade="start" className={cn(FADE, "top-0 h-6 bg-linear-to-b", inSight.start && "opacity-0")} />
+          <div aria-hidden="true" data-fade="end" className={cn(FADE, "bottom-0 h-14 bg-linear-to-t", inSight.end && "opacity-0")} />
+        </div>
+      </TitledCard>
     </div>
   );
 }
+
+/** The card's own colour thinning out over one end of the list: there are more games that way. */
+const FADE = "pointer-events-none absolute inset-x-0 from-surface to-transparent transition-opacity duration-150 motion-reduce:transition-none";

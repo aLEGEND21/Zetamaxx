@@ -182,11 +182,20 @@ friends list and the feed of friends' ranked games.
 - The feed is every ranked game by every friend, newest first, one to a line like a player's
   match history (`FriendFeed.tsx`): the player, the date and time on the viewer's clock, the
   score. The time is worded as in the match history ("Today at …", "Yesterday at …", then the
-  date), but today is the viewer's day here, not the friend's. Nothing is grouped or folded. On a wide screen the feed's card ends
-  where the window does, whatever is beside it, and holds as many games as fit: twenty at most,
-  never fewer than three. On a narrow screen it shows ten. "Show more" sits at the foot of the
-  card, adds ten at a time and lets the card run on down the page without changing the cards
-  beside it. While loading, the feed's card and the games page fill the window's height
+  date), but today is the viewer's day here, not the friend's. Nothing is grouped or folded. The list scrolls
+  inside its card and the next games arrive as its end comes near (an `IntersectionObserver` on
+  the placeholder lines after the last game); the page never grows with it, and there is no
+  "Show more". Beside the other cards the feed's card is as tall as its games, up to the height
+  of those two cards together (it is laid over its cell of the grid, not in it, so it adds
+  nothing to the row's height and cannot outgrow it). With no games (none yet, loading or
+  failed) it reaches the bottom of the window instead, whatever is beside it. On a narrow
+  screen, under the other cards, the list is as tall as its games up to 480px.
+  The list has no scrollbar (one would take room from the lines or sit over the scores): it
+  runs down to the card's bottom edge, and the games fade out towards whichever end of the
+  list is out of sight (two gradients of the card's colour, switched by an
+  `IntersectionObserver` on a marker at each end). While the next games are on their way the
+  list ends in two placeholder lines; if they fail, in the error and "Try again".
+  While loading, the feed's card and the games page fill the window's height
   (`SkeletonRows`, `CARD_FILL` in `Skeleton.tsx`). A game whose score matches the friend's record
   wears the crown.
 
