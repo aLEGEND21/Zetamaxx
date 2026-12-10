@@ -185,9 +185,10 @@ friends list and the feed of friends' ranked games.
   date), but today is the viewer's day here, not the friend's. Nothing is grouped or folded. The list scrolls
   inside its card and the next games arrive as its end comes near (an `IntersectionObserver` on
   the placeholder lines after the last game); the page never grows with it, and there is no
-  "Show more". Beside the other cards the feed's card is as tall as its games, up to the height
-  of those two cards together (it is laid over its cell of the grid, not in it, so it adds
-  nothing to the row's height and cannot outgrow it). With no games (none yet, loading or
+  "Show more". Beside the other cards the feed's card is as tall as its games, up to the
+  bottom of the window, or to the bottom of those two cards when they run on past it (it is
+  laid over its cell of the grid, not in it, so it adds nothing to the row's height; the cell
+  itself is never shorter than the room down to the bottom of the window). With no games (none yet, loading or
   failed) it reaches the bottom of the window instead, whatever is beside it. On a narrow
   screen, under the other cards, the list is as tall as its games up to 480px.
   The list has no scrollbar (one would take room from the lines or sit over the scores): it

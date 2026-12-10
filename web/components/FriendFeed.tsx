@@ -47,11 +47,12 @@ function GameLine({ game, today, isRecord }: { game: GameSummary; today: string;
  *  The list scrolls inside the card, and more games arrive as its end comes near: the page
  *  itself never grows with it. There is no scrollbar; the games fade out towards an end of the
  *  list that is out of sight. Beside the other cards (from `md`) the card is as tall as its
- *  games, up to the height of those cards together: it is laid over its cell, not in it, so
- *  the row of the grid is sized by its neighbours alone and the card can be no taller than
- *  that. With no games to show (none yet, loading, or failed) the card is in its cell as usual
- *  and reaches the bottom of the window, whatever the height of the cards beside it. Under the other cards, on a narrow screen, the list is
- *  as tall as its games up to a fixed height. */
+ *  games, up to the bottom of the window, or to the bottom of those cards when they run on
+ *  past it: it is laid over its cell, not in it, so the row of the grid is sized by its
+ *  neighbours and by the cell's own least height, and the card can be no taller than that.
+ *  With no games to show (none yet, loading, or failed) the card is in its cell as usual and
+ *  reaches the bottom of the window, whatever the height of the cards beside it. Under the
+ *  other cards, on a narrow screen, the list is as tall as its games up to a fixed height. */
 export function FriendFeed({ records, now, title, className }: { records: Record<string, number | null>; now: number; title: ReactNode; className?: string }) {
   const today = viewerLocal(new Date(now).toISOString()).slice(0, 10);
   const query = useInfiniteQuery({
@@ -130,7 +131,9 @@ export function FriendFeed({ records, now, title, className }: { records: Record
   }
 
   return (
-    <div className={cn("md:relative", className)}>
+    // The cell is never shorter than the room down to the bottom of the window, so neither is
+    // the most the card may grow to.
+    <div className={cn("md:relative", CARD_MIN_FILL, className)}>
       <TitledCard title={title} className="flex flex-col overflow-hidden md:absolute md:inset-x-0 md:top-0 md:max-h-full">
         {/* The list and the two fades over its ends. It runs down to the card's own bottom edge,
             so the games go out of sight there, and is as wide as the lines' hover fill, which
