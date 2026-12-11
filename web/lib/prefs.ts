@@ -11,13 +11,15 @@ import { STANDARD, cloneSettings, parseSettings, type GameSettings } from "./set
 const KEY = "zetamaxx.settings";
 // How the game screen looks, not what the game is: kept apart from the settings, which go to the server.
 const CLASSIC_KEY = "zetamaxx.classic";
+// Whether the score is kept out of sight during a game: also a matter of looks only.
+const HIDE_SCORE_KEY = "zetamaxx.hideScore";
 const CHANGED = "zetamaxx:settings";
 
 let cachedRaw: string | null | undefined;
 let cachedSettings: GameSettings = STANDARD;
 // The choice, when the browser would not store it: it then lasts until the page is reloaded.
 let unstored: GameSettings | null = null;
-let unstoredClassic: boolean | null = null;
+const unstoredFlags: Record<string, boolean> = {};
 
 function parse(raw: string | null): GameSettings {
   if (!raw) return STANDARD;
@@ -69,15 +71,31 @@ export function saveSettings(settings: GameSettings): void {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-/** Whether the game screen uses the plain classic layout. */
-export function readClassic(): boolean {
-  if (!CUSTOM_MODE) return false; // the settings window is the only way to change it
-  if (unstoredClassic !== null) return unstoredClassic;
+/** A yes-or-no choice kept under its own key: there when it is "1", absent otherwise. */
+function readFlag(key: string): boolean {
+  if (key in unstoredFlags) return unstoredFlags[key];
   try {
-    return localStorage.getItem(CLASSIC_KEY) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
+}
+
+function saveFlag(key: string, on: boolean): void {
+  try {
+    if (on) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
+    delete unstoredFlags[key];
+  } catch {
+    unstoredFlags[key] = on; // storage blocked: kept for this visit only
+  }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/** Whether the game screen uses the plain classic layout. */
+export function readClassic(): boolean {
+  // The settings window is the only way to change it.
+  return CUSTOM_MODE && readFlag(CLASSIC_KEY);
 }
 
 export function useClassic(): boolean {
@@ -85,12 +103,18 @@ export function useClassic(): boolean {
 }
 
 export function saveClassic(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(CLASSIC_KEY, "1");
-    else localStorage.removeItem(CLASSIC_KEY);
-    unstoredClassic = null;
-  } catch {
-    unstoredClassic = on; // storage blocked: kept for this visit only
-  }
-  window.dispatchEvent(new Event(CHANGED));
+  saveFlag(CLASSIC_KEY, on);
+}
+
+/** Whether the score stays out of sight while a game is being played. */
+export function useHideScore(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => readFlag(HIDE_SCORE_KEY),
+    () => false,
+  );
+}
+
+export function saveHideScore(on: boolean): void {
+  saveFlag(HIDE_SCORE_KEY, on);
 }

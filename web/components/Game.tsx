@@ -15,6 +15,7 @@ import { BestBadge } from "./BestBadge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { FinalScore, ResultsDetails, ResultsMode } from "./Results";
+import { ScoreToggle } from "./ScoreToggle";
 import { ShareButton } from "./ShareButton";
 
 type SaveState = SaveOutcome | { state: "saving" } | { state: "local" } | { state: "empty" };
@@ -121,6 +122,7 @@ export function Game() {
   const engineRef = useRef<GameEngine | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const restartRef = useRef<HTMLButtonElement>(null);
+  const scoreRef = useRef<HTMLButtonElement>(null);
   const playAgainRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef(0);
   const endTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -341,10 +343,12 @@ export function Game() {
       ref={inputRef}
       onInput={onInput}
       onBlur={(event) => {
-        // Keep typing focus unless the player tabbed to Restart. Not in classic mode: there a click
-        // outside the field takes focus away, as in a plain web page, and a click on it gives it back.
+        // Keep typing focus unless the player tabbed to Restart or to the score's switch. Not in
+        // classic mode: there a click outside the field takes focus away, as in a plain web page,
+        // and a click on it gives it back.
         if (classic) return;
-        if (event.relatedTarget !== restartRef.current && engineRef.current) {
+        const other = event.relatedTarget;
+        if (other !== restartRef.current && other !== scoreRef.current && engineRef.current) {
           requestAnimationFrame(() => engineRef.current && inputRef.current?.focus());
         }
       }}
@@ -456,14 +460,14 @@ export function Game() {
     <div className="relative mx-auto flex w-full max-w-content flex-1 flex-col px-4">
       <div className="nums flex justify-between pt-4 text-sm text-muted">
         <span className="flex gap-2">
-          <span aria-live="polite" data-testid="score">
-            Score {view.score}
-          </span>
           {/* Which kind of game this is: always there, before, during and after it. Before a game
               starts it follows the saved settings. Outside the live region, so it is not read out
-              with every point. */}
-          <span aria-hidden="true">·</span>
+              with every point. First, so it stays put as the score beside it grows or is hidden. */}
           <span data-testid="mode">{mode}</span>
+          <span aria-hidden="true">·</span>
+          {/* After a press, typing focus is back in the answer field: a press from the keyboard
+              had taken it to the switch. */}
+          <ScoreToggle ref={scoreRef} score={view.score} playing={active} onToggled={() => engineRef.current && inputRef.current?.focus()} />
         </span>
         <span aria-label="Seconds left" data-testid="timer">
           {view.seconds}

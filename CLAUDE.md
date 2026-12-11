@@ -78,8 +78,19 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
 - On a result, a custom game is labelled just "Custom"; its length and ranges are in a tooltip
   on that word (`components/CustomLabel.tsx`: hover, or a tap on a phone). The match history
   writes them out on the game's line instead (see "Match history").
-- The game's top bar always says "Ranked" or "Custom" next to the score: before, during and after a
+- The game's top bar always says "Ranked" or "Custom" before the score ("Ranked · Score 12", so
+  that word never moves as the score grows or is hidden): before, during and after a
   game. The one exception is classic mode during a game, where it is there for screen readers only.
+- The score in that bar is a switch (`components/ScoreToggle.tsx`): an eye and "Score N". A
+  press hides the score for as long as a game is being played ("Hidden", the eye struck
+  through) and another shows it again; the choice is kept in `localStorage` under
+  `zetamaxx.hideScore`, like classic mode a matter of looks only, never sent to the server.
+  Under a pointer, or with keyboard focus, the words turn over (150 ms, about the horizontal
+  axis) to say what a press would do: "Hide" or "Show". Both sides share one cell, so nothing
+  beside them moves. After a game the bar shows the score whatever the choice: it is on the
+  results anyway. A click leaves typing focus in the answer field (`preventDefault` on
+  `mousedown`, so a phone's keyboard stays up); a press from the keyboard hands it back.
+  Classic mode's screens have no such switch and always show the score.
 - **Classic mode** (a checkbox in the settings window, labelled "Yadu mode" there, kept in `localStorage` under its own key,
   `zetamaxx.classic`) changes only how the game screen and its end screen look: the clock and
   score in the top corners and a band across the page, holding the problem and a boxed answer
