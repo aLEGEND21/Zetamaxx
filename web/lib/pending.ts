@@ -5,7 +5,8 @@
 //    server only accepts a game within 30 seconds of its end, so a late retry
 //    is rejected and dropped.
 //  - Guests: the server validates the game immediately and holds it. The start
-//    id is kept in localStorage and claimed once the guest signs in (15 minutes).
+//    id of every such game is kept in localStorage, and all of them are claimed
+//    once the guest signs in (each within 30 minutes of when it started).
 
 import { api, ApiError } from "./api";
 import type { SolvedProblem } from "./engine";
@@ -26,6 +27,9 @@ export type SaveOutcome =
   | { state: "queued" }
   | { state: "rejected"; message: string };
 
+/** What signing in did with the guest games that were waiting. */
+export type ClaimSummary = { saved: FinishResult[]; failed: string[] };
+
 /** Something that happened to a game after the fact (a retry or a claim). */
 export type LateEvent = { startId: string; outcome: SaveOutcome; source: "retry" | "claim" };
 
@@ -33,7 +37,12 @@ const FINISH_KEY = "zetamaxx.pendingFinish";
 const CLAIM_KEY = "zetamaxx.pendingClaim";
 const RETRY_DELAYS_MS = [1_000, 3_000, 7_000, 12_000];
 
-type PendingClaim = { start_id: string; score: number };
+// The server holds a guest's game for 30 minutes from its start. Counted here from its end,
+// which is later, so a game is never dropped while the server would still give it.
+const CLAIM_WINDOW_MS = 30 * 60_000;
+
+/** A guest's finished game, and when it ended on this clock. */
+type PendingClaim = { start_id: string; score: number; at: number };
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -73,7 +82,7 @@ async function send(payload: FinishPayload): Promise<SaveOutcome> {
     const result = await api<FinishResult>("/games/finish", { method: "POST", body: payload });
     unqueue(payload.start_id);
     if (result.saved) return { state: "saved", result };
-    write(CLAIM_KEY, { start_id: payload.start_id, score: result.score } satisfies PendingClaim);
+    write(CLAIM_KEY, [...pendingClaims(), { start_id: payload.start_id, score: result.score, at: Date.now() }]);
     return { state: "guest", score: result.score };
   } catch (error) {
     if (error instanceof ApiError) {
@@ -111,20 +120,46 @@ export async function retryQueuedFinishes(): Promise<void> {
   }
 }
 
-/** After sign-in: attach the guest game played just before to this account. */
-export async function claimPendingGame(): Promise<void> {
-  const claim = read<PendingClaim | null>(CLAIM_KEY, null);
-  if (!claim) return;
-  try {
-    const result = await api<FinishResult>("/games/claim", { method: "POST", body: { start_id: claim.start_id } });
-    write(CLAIM_KEY, null);
-    emit({ startId: claim.start_id, outcome: { state: "saved", result }, source: "claim" });
-  } catch (error) {
-    if (error instanceof ApiError) {
-      write(CLAIM_KEY, null);
-      // 401 just means the session was not ready; anything else is final.
-      if (error.status === 401) write(CLAIM_KEY, claim);
-      else emit({ startId: claim.start_id, outcome: { state: "rejected", message: error.message }, source: "claim" });
+/** The guest games still worth claiming, oldest first. */
+function pendingClaims(): PendingClaim[] {
+  const stored = read<PendingClaim[] | Omit<PendingClaim, "at">>(CLAIM_KEY, []);
+  // Until this was a list, the one game waiting was stored by itself, without its time.
+  const claims = Array.isArray(stored) ? stored : [{ ...stored, at: Date.now() }];
+  return claims.filter((claim) => Date.now() - claim.at < CLAIM_WINDOW_MS);
+}
+
+function dropClaim(startId: string) {
+  write(CLAIM_KEY, pendingClaims().filter((claim) => claim.start_id !== startId));
+}
+
+let claiming: Promise<ClaimSummary> | null = null;
+
+/** After sign-in: attach the guest games played just before to this account, in the order
+ *  they were played (so each is measured against the record as it stood). One run at a time. */
+export function claimPendingGames(): Promise<ClaimSummary> {
+  claiming ??= claimAll().finally(() => {
+    claiming = null;
+  });
+  return claiming;
+}
+
+async function claimAll(): Promise<ClaimSummary> {
+  const summary: ClaimSummary = { saved: [], failed: [] };
+  for (const claim of pendingClaims()) {
+    try {
+      const result = await api<FinishResult>("/games/claim", { method: "POST", body: { start_id: claim.start_id } });
+      dropClaim(claim.start_id);
+      summary.saved.push(result);
+      emit({ startId: claim.start_id, outcome: { state: "saved", result }, source: "claim" });
+    } catch (error) {
+      // Offline, or the session was not ready (401): the games wait for the next try.
+      if (!(error instanceof ApiError) || error.status === 401) break;
+      dropClaim(claim.start_id);
+      // Another tab got there first: it is saved, and that tab has said so.
+      if (error.code === "start_consumed") continue;
+      summary.failed.push(error.message);
+      emit({ startId: claim.start_id, outcome: { state: "rejected", message: error.message }, source: "claim" });
     }
   }
+  return summary;
 }

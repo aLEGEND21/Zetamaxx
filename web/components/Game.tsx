@@ -99,7 +99,7 @@ function SaveStatus({ save }: { save: SaveState }) {
           <Link href="/sign-in" className="text-accent-ink underline-offset-2 hover:underline">
             sign in
           </Link>
-          <span className="text-muted">) within 15 minutes</span>
+          <span className="text-muted">) within 30 minutes</span>
         </span>
       );
     case "queued":

@@ -309,7 +309,7 @@ async def test_restarted_games_are_never_saved_and_their_starts_are_pruned(clien
     await start(client)  # a guest who walked away
     assert await count(GameStart) == 2 and await count(Game) == 0
 
-    clock.shift(timedelta(minutes=17))
+    clock.shift(timedelta(minutes=32))
     kept = await start(client, alice)  # any later start sweeps the dead ones
     async with SessionLocal() as session:
         ids = [s.id for s in (await session.execute(select(GameStart))).scalars()]
@@ -399,12 +399,31 @@ async def test_guest_cannot_submit_twice(client, clock):
     assert again.status_code == 409
 
 
-async def test_claim_expires_after_15_minutes(client, make_user, clock):
+async def test_every_guest_game_waits_to_be_claimed(client, make_user, clock):
+    games = []
+    for score in (12, 7):
+        started = await start(client)
+        clock.shift(120)
+        held = await finish(client, started, solved(started["seed"], STANDARD, score))
+        assert held.status_code == 200 and held.json()["saved"] is False
+        games.append(started)
+
+    # Twenty minutes on, the guest signs in: both games are still there, in the order played.
+    clock.shift(timedelta(minutes=20))
+    carol = await make_user("carol")
+    for started, score, is_pb in zip(games, (12, 7), (True, False), strict=True):
+        claim = await client.post("/api/games/claim", json={"start_id": started["start_id"]}, headers=auth(carol))
+        assert claim.status_code == 200, claim.text
+        assert (claim.json()["score"], claim.json()["is_pb"]) == (score, is_pb)
+    assert await count(Game) == 2
+
+
+async def test_claim_expires_after_30_minutes(client, make_user, clock):
     carol = await make_user("carol")
     started = await start(client)
     clock.shift(120)
     await finish(client, started, solved(started["seed"], STANDARD, 5))
-    clock.shift(timedelta(minutes=13, seconds=1))  # 15m01s after the start
+    clock.shift(timedelta(minutes=28, seconds=1))  # 30m01s after the start
     r = await client.post("/api/games/claim", json={"start_id": started["start_id"]}, headers=auth(carol))
     assert r.status_code == 410 and r.json()["error"]["code"] == "claim_expired"
     assert await count(Game) == 0

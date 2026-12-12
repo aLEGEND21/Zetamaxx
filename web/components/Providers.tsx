@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
-import { claimPendingGame, onLateEvent, retryQueuedFinishes } from "@/lib/pending";
+import { claimPendingGames, onLateEvent, retryQueuedFinishes } from "@/lib/pending";
 import type { Me } from "@/lib/types";
 import { Toaster } from "@/components/ui/sonner";
 import { useToast } from "./Toasts";
@@ -63,7 +63,7 @@ function SessionCache() {
   return null;
 }
 
-/** Finishes what an earlier visit could not: queued saves and a guest game waiting to be claimed. */
+/** Finishes what an earlier visit could not: queued saves and the guest games waiting to be claimed. */
 function PendingSync() {
   const { me } = useMe();
   const signedIn = me !== undefined;
@@ -73,9 +73,9 @@ function PendingSync() {
   useEffect(
     () =>
       onLateEvent(({ outcome, source }) => {
+        if (source === "claim") return; // claims are reported together, below
         if (outcome.state === "saved") {
-          const score = outcome.result.score;
-          toast(source === "claim" ? `Saved your score of ${score} to your account` : `Saved your game (score ${score})`);
+          toast(`Saved your game (score ${outcome.result.score})`);
           void queryClient.invalidateQueries();
         } else if (outcome.state === "rejected") {
           toast(`A game couldn't be saved: ${outcome.message}`, "error");
@@ -89,8 +89,15 @@ function PendingSync() {
   }, []);
 
   useEffect(() => {
-    if (signedIn) void claimPendingGame();
-  }, [signedIn]);
+    if (!signedIn) return;
+    void claimPendingGames().then(({ saved, failed }) => {
+      if (saved.length === 1) toast(`Saved your score of ${saved[0].score} to your account`);
+      else if (saved.length > 1) toast(`Saved ${saved.length} games to your account`);
+      if (saved.length > 0) void queryClient.invalidateQueries();
+      if (failed.length === 1) toast(`A game couldn't be saved: ${failed[0]}`, "error");
+      else if (failed.length > 1) toast(`${failed.length} games couldn't be saved: ${failed[0]}`, "error");
+    });
+  }, [signedIn, toast, queryClient]);
 
   return null;
 }

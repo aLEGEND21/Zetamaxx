@@ -55,13 +55,15 @@ generator deliberately: `cd api && uv run python -m app.game.fixture`.
   have run out is rejected (`too_early`); the client's clock starts only once the start has
   arrived, so an honest game is never early. For that reason the client uses a prefetched start only if it is under 20 seconds old.
 - Restarted or abandoned games leave no trace. A rejected submission deletes its start row, and
-  unused starts are pruned after 16 minutes.
+  unused starts are pruned after 31 minutes.
 - A game with no answers counts as abandoned: the client does not send it and the server rejects it.
   This matters because opening `/` starts a game, so an idle visit must not record a score of 0.
 - Answers under 150 ms: more than 10% rejects the game; fewer saves it with `games.flagged = true`.
   Nothing reads that flag yet.
 - Guests' games are validated and held on the `game_starts` row, then claimed after sign-in, up to
-  15 minutes after the game started.
+  30 minutes after the game started. Every game a guest finishes in that time is claimed, not
+  only the last: the browser keeps the list (`zetamaxx.pendingClaim`, `web/lib/pending.ts`) and
+  claims them in the order played, with one toast for the lot.
 - No network calls during play.
 
 **Ranked and custom games:**

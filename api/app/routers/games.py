@@ -36,7 +36,7 @@ from app.services.visibility import sees_names
 
 router = APIRouter(prefix="/api/games", tags=["games"])
 
-CLAIM_WINDOW = timedelta(minutes=15)  # a guest has this long to sign in and claim a game
+CLAIM_WINDOW = timedelta(minutes=30)  # a guest has this long to sign in and claim a game
 # Past this age an unused start can be neither finished nor claimed.
 STALE_START_AGE = CLAIM_WINDOW + timedelta(minutes=1)
 PAGE_SIZE = 20
