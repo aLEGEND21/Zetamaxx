@@ -11,8 +11,10 @@ import { STANDARD, cloneSettings, parseSettings, type GameSettings } from "./set
 const KEY = "zetamaxx.settings";
 // How the game screen looks, not what the game is: kept apart from the settings, which go to the server.
 const CLASSIC_KEY = "zetamaxx.classic";
-// Whether the score is kept out of sight during a game: also a matter of looks only.
+// Whether the score and the clock are kept out of sight in the game's top bar: also a matter of
+// looks only.
 const HIDE_SCORE_KEY = "zetamaxx.hideScore";
+const HIDE_TIMER_KEY = "zetamaxx.hideTimer";
 const CHANGED = "zetamaxx:settings";
 
 let cachedRaw: string | null | undefined;
@@ -106,15 +108,28 @@ export function saveClassic(on: boolean): void {
   saveFlag(CLASSIC_KEY, on);
 }
 
-/** Whether the score stays out of sight while a game is being played. */
-export function useHideScore(): boolean {
+function useFlag(key: string): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => readFlag(HIDE_SCORE_KEY),
+    () => readFlag(key),
     () => false,
   );
 }
 
+/** Whether the score is out of sight in the game's top bar. */
+export function useHideScore(): boolean {
+  return useFlag(HIDE_SCORE_KEY);
+}
+
 export function saveHideScore(on: boolean): void {
   saveFlag(HIDE_SCORE_KEY, on);
+}
+
+/** Whether the clock is out of sight there. */
+export function useHideTimer(): boolean {
+  return useFlag(HIDE_TIMER_KEY);
+}
+
+export function saveHideTimer(on: boolean): void {
+  saveFlag(HIDE_TIMER_KEY, on);
 }

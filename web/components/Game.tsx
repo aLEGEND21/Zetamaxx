@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { GameEngine, type SolvedProblem } from "@/lib/engine";
 import { onLateEvent, submitFinish, type SaveOutcome } from "@/lib/pending";
-import { readSettings, useClassic, useSettings } from "@/lib/prefs";
+import { readSettings, saveHideScore, saveHideTimer, useClassic, useHideScore, useHideTimer, useSettings } from "@/lib/prefs";
 import { prefetchTicket, requestTicket, takeReadyTicket, type Ticket } from "@/lib/session";
 import { isStandard, type GameSettings } from "@/lib/settings";
 import { setSettingsOpen, settingsWereSaved, useSettingsOpen } from "@/lib/settingsDialog";
@@ -15,7 +15,7 @@ import { BestBadge } from "./BestBadge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { FinalScore, ResultsDetails, ResultsMode } from "./Results";
-import { ScoreToggle } from "./ScoreToggle";
+import { HideToggle } from "./HideToggle";
 import { ShareButton } from "./ShareButton";
 
 type SaveState = SaveOutcome | { state: "saving" } | { state: "local" } | { state: "empty" };
@@ -117,12 +117,15 @@ export function Game() {
   const settings = useSettings();
   const settingsOpen = useSettingsOpen();
   const classic = useClassic();
+  const hideScore = useHideScore();
+  const hideTimer = useHideTimer();
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>(() => startingView(settings));
   const engineRef = useRef<GameEngine | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const restartRef = useRef<HTMLButtonElement>(null);
-  const scoreRef = useRef<HTMLButtonElement>(null);
+  /** The top bar, whose two switches (hide the score, hide the clock) may hold focus during a game. */
+  const barRef = useRef<HTMLDivElement>(null);
   const playAgainRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef(0);
   const endTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -343,12 +346,13 @@ export function Game() {
       ref={inputRef}
       onInput={onInput}
       onBlur={(event) => {
-        // Keep typing focus unless the player tabbed to Restart or to the score's switch. Not in
-        // classic mode: there a click outside the field takes focus away, as in a plain web page,
-        // and a click on it gives it back.
+        // Keep typing focus unless the player tabbed to Restart or to a switch in the top bar.
+        // Not in classic mode: there a click outside the field takes focus away, as in a plain
+        // web page, and a click on it gives it back.
         if (classic) return;
         const other = event.relatedTarget;
-        if (other !== restartRef.current && other !== scoreRef.current && engineRef.current) {
+        const elsewhere = other === restartRef.current || (other instanceof Node && barRef.current?.contains(other));
+        if (!elsewhere && engineRef.current) {
           requestAnimationFrame(() => engineRef.current && inputRef.current?.focus());
         }
       }}
@@ -363,6 +367,12 @@ export function Game() {
       className={className}
     />
   );
+  /** A press on a switch in the top bar. Typing focus then goes back to the answer field: a
+   *  press from the keyboard had taken it to the switch. */
+  const hideToggled = (save: (on: boolean) => void, on: boolean) => {
+    save(on);
+    if (engineRef.current) inputRef.current?.focus();
+  };
   const restartButton = (
     // A quiet line of text, not a box: the ghost button without its height, weight or border.
     <Button
@@ -458,20 +468,24 @@ export function Game() {
 
   return (
     <div className="relative mx-auto flex w-full max-w-content flex-1 flex-col px-4">
-      <div className="nums flex justify-between pt-4 text-sm text-muted">
+      <div ref={barRef} className="nums flex justify-between pt-4 text-sm text-muted">
         <span className="flex gap-2">
           {/* Which kind of game this is: always there, before, during and after it. Before a game
               starts it follows the saved settings. Outside the live region, so it is not read out
               with every point. First, so it stays put as the score beside it grows or is hidden. */}
           <span data-testid="mode">{mode}</span>
           <span aria-hidden="true">·</span>
-          {/* After a press, typing focus is back in the answer field: a press from the keyboard
-              had taken it to the switch. */}
-          <ScoreToggle ref={scoreRef} score={view.score} playing={active} onToggled={() => engineRef.current && inputRef.current?.focus()} />
+          <HideToggle name="score" hidden={hideScore} onToggle={() => hideToggled(saveHideScore, !hideScore)}>
+            <span aria-live="polite" data-testid="score">
+              {hideScore ? "Hidden" : `Score ${view.score}`}
+            </span>
+          </HideToggle>
         </span>
-        <span aria-label="Seconds left" data-testid="timer">
-          {view.seconds}
-        </span>
+        <HideToggle name="timer" hidden={hideTimer} onToggle={() => hideToggled(saveHideTimer, !hideTimer)} end>
+          <span aria-label={hideTimer ? undefined : "Seconds left"} data-testid="timer">
+            {hideTimer ? "Hidden" : view.seconds}
+          </span>
+        </HideToggle>
       </div>
 
       {/* The problem and the final score share one line, a fixed share of the way down the screen, so
