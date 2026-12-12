@@ -30,6 +30,7 @@ push to `main`, and a failure blocks the deploy.
   - `app/`: routes. `components/views/`: one client view per page. `components/charts/`: charts.
   - `lib/`: `prng`, `generator`, `engine`, `timer` (game logic), `api` (fetch wrapper), `pending`
     (queued saves and guest claims), `dates`, `types` (API response shapes)
+  - `content/`: the legal pages' text, as markdown (see "Footer and legal pages").
 - `shared/fixtures/problems.json`: the generator contract between the two apps (see below).
 - `.github/workflows/deploy.yml`, `docker-compose.yml`, `scripts/{deploy,rollback,backup}.sh`:
   the deploy pipeline. The three scripts run on the server, from `/opt/zetamaxx`.
@@ -244,6 +245,40 @@ in CI, images shipped over SSH, then `scripts/deploy.sh` on the server starts th
   repository secret, fixed into the web image at build time. `.env.production` at the repo
   root (gitignored) is the owner's local copy of those production values; no code reads it, and
   like `.env` it must never be printed or committed.
+
+**Footer and legal pages:**
+- `/terms` and `/privacy` are markdown: `web/content/terms.md` and `privacy.md`, compiled by
+  `@next/mdx` (`next.config.ts`; a `.md` file is imported as a component) and dressed by
+  `web/mdx-components.tsx`, which is the only place their typography is set. Emphasis (`*…*`)
+  is kept for the "Last updated" line under the title; change that date with the text.
+- Both pages are worded loosely on purpose (what is stored, what it is used for and what is
+  public are given as kinds of thing with examples), so that a new feature does not mean a new
+  policy. Change them only when one of their few firm statements stops being true: no ads, no
+  analytics, nothing sold; the email address is held by Clerk only and never shown; profiles
+  and games are public; the services involved (Clerk, Cloudflare, the server); backups kept
+  14 days; deleting a Clerk account leaves the games.
+- `components/Footer.tsx` is in the root layout, on every page, after the page's content: one
+  line, 48px tall (`--footer-h`), the mark and "© 2026 Zetamaxx" on the
+  left, Terms, Privacy and GitHub on the right. A long page is scrolled to its end to reach it;
+  it is never held at the window's edge over the content. The cards that fill the window
+  (`CARD_FILL`, `CARD_MIN_FILL`) stop above it, so those pages still fit the window exactly.
+- The game's page is the one exception. There the footer's bar (`.site-footer-bar`) is out of
+  sight: while `<html>` carries `data-game`, `globals.css` fixes the `<footer>` to the foot of
+  the window, 24px taller than the bar, and slides the bar up when that area is pointed at or
+  the footer gets keyboard focus. The `<footer>` is what is pointed at and never moves, so the
+  bar starts up a little before the pointer reaches where it will be. Only where a pointer
+  can hover; on a touch screen it is an ordinary footer at the foot of that page too.
+- The footer's mark sits half a pixel above the line's middle (on screens with half pixels),
+  which is where the capitals of the copyright beside it are drawn; the bar's `pb-px` keeps
+  that middle on a whole pixel.
+  `Game` sets `data-game` in an effect and removes it on leaving; a script in `<head>`
+  (`app/layout.tsx`) sets it before the first paint when `/` is opened directly.
+- **A page that has been left is still in the document.** With Cache Components, Next keeps
+  the previous page mounted but hidden, so CSS such as `:has([data-something])` goes on
+  matching the old page's elements on the next one. What a page tells the rest of the layout
+  goes on `<html>` from an effect, which is undone when the page is hidden (`data-game`,
+  `data-classic`). Check such rules by clicking from one page to another, not only by opening
+  a page directly.
 
 ## Next.js 16 notes
 

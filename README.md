@@ -18,6 +18,9 @@ follow their recent ranked games.
 
 Groups are written but switched off, with a flag in `web/lib/features.ts`.
 
+The terms of service and the privacy policy (`/terms`, `/privacy`) are markdown files in
+`web/content/`. If you run your own copy, edit them: they name this repository as the contact.
+
 ## Run it locally
 
 You need Node 22 or newer, [uv](https://docs.astral.sh/uv/) and a free Clerk account.

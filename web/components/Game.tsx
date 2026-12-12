@@ -328,6 +328,15 @@ export function Game() {
     return () => dropGame();
   }, []);
 
+  // Tell the page that this is the game's screen, so the footer stays out of sight
+  // (globals.css). Opened directly, a script in <head> has already said so (app/layout.tsx).
+  useEffect(() => {
+    document.documentElement.dataset.game = "";
+    return () => {
+      delete document.documentElement.dataset.game;
+    };
+  }, []);
+
   // Classic mode: tell the page, so the header can step aside (globals.css).
   useEffect(() => {
     if (!classic) return;

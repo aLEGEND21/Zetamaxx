@@ -8,12 +8,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 export { Skeleton };
 
 // A profile page's cards start 233px down the window (the site header, the profile header and
-// the tabs) and the page has 32px of padding under them. CARD_FILL is the height left between,
-// so a loading card is filled to the bottom of the window. Only from the width where the cards
-// sit side by side (a phone keeps three rows), and never less than three rows on a short window.
-export const CARD_FILL = "md:h-[max(14.25rem,calc(100dvh-17rem))]";
+// the tabs), the page has 32px of padding under them and the footer is under that (17rem in
+// all, and the footer's own height). CARD_FILL is the height left between, so a loading card
+// is filled down to the footer at the bottom of the window. Only from the width where the
+// cards sit side by side (a phone keeps three rows), and never less than three rows on a
+// short window.
+export const CARD_FILL = "md:h-[max(14.25rem,calc(100dvh-17rem-var(--footer-h)))]";
 /** The same height as a floor, for a real card: it may grow past the window, a placeholder may not. */
-export const CARD_MIN_FILL = "md:min-h-[calc(100dvh-17rem)]";
+export const CARD_MIN_FILL = "md:min-h-[calc(100dvh-17rem-var(--footer-h))]";
 
 /** Placeholder rows that fill whatever height they are given. A row that does not fit is left
  *  out whole, not cut: it wraps into a second column, which is out of sight. */

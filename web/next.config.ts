@@ -1,4 +1,5 @@
 import path from "node:path";
+import createMDX from "@next/mdx";
 import type { NextConfig } from "next";
 
 // One `.env` at the repo root serves both apps. Next.js only reads env files
@@ -39,4 +40,8 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Markdown files can be imported as components: the legal pages are written that way
+// (content/*.md, styled by mdx-components.tsx).
+const withMDX = createMDX({ extension: /\.(md|mdx)$/ });
+
+export default withMDX(nextConfig);
