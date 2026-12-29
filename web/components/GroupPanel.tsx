@@ -21,6 +21,7 @@ import { DotsIcon, FlameIcon } from "@/components/ui/icons";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { formatAgo, formatLocalDateTime, viewerLocal } from "@/lib/format";
+import { useNow } from "@/lib/useNow";
 import { inviteLink, rankMembers, type Board, type RankedMember } from "@/lib/groups";
 import type { GroupDetail, GroupSeries, RangeKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -244,7 +245,7 @@ export function GroupPanel({ groupId, name, myUsername, onLeft }: { groupId: str
   const [board, setBoard] = useState<Board>("all");
   const [open, setOpen] = useState<Window>(null);
   // One reading of the clock for the whole list, so two rows never disagree about "now".
-  const [now] = useState(() => Date.now());
+  const now = useNow();
   const feed = `/groups/${groupId}/feed`;
   // Other members change a group too, so it is read again when the tab is come back to.
   const group = useQuery({ queryKey: ["group", groupId], queryFn: () => api<GroupDetail>(`/groups/${groupId}`), refetchOnWindowFocus: true });

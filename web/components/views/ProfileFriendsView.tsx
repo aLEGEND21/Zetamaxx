@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { UserLink, displayName } from "@/components/UserLink";
 import { api, errorMessage } from "@/lib/api";
 import { formatAgo, formatLocalDateTime, formatWhen, viewerLocal } from "@/lib/format";
+import { useNow } from "@/lib/useNow";
 import { rankPlayers, type RankedPlayer } from "@/lib/friends";
 import type { PlayerSearch } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -316,7 +317,7 @@ function OwnFriends() {
   const { accept, remove } = useFriendActions();
   const busy = accept.isPending || remove.isPending;
   // One reading of the clock for the whole list, so two rows never disagree about "now".
-  const [now] = useState(() => Date.now());
+  const now = useNow();
 
   // A row whose control was just used goes away (accepted, declined, cancelled, removed), and
   // keyboard focus with it. It is put on that card's heading, so the next Tab carries on from

@@ -6,6 +6,7 @@ import NotFound from "@/app/not-found";
 import { DEFAULT_ADMIN_SORT, sortPlayers, totals, type AdminColumn, type AdminSort } from "@/lib/admin";
 import { api, errorMessage } from "@/lib/api";
 import { formatLocalDate, formatLocalDateTime, formatWhen, viewerLocal } from "@/lib/format";
+import { useNow } from "@/lib/useNow";
 import { useMe } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import type { AdminActivity, AdminRange, AdminUser, AdminUsers } from "@/lib/types";
@@ -195,7 +196,7 @@ function TotalsRow({ players, now }: { players: AdminUser[]; now: number }) {
 
 function PlayersCard() {
   // One reading of the clock for the whole list, so two rows never disagree about "now".
-  const [now] = useState(() => Date.now());
+  const now = useNow();
   const [sort, setSort] = useState<AdminSort>(DEFAULT_ADMIN_SORT);
   const players = useQuery({ queryKey: ["admin", "users"], queryFn: () => api<AdminUsers>("/admin/users") });
   return (
