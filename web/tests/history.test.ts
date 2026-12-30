@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatGameTime } from "@/lib/format";
+import { formatGameTime, formatLastPlayed } from "@/lib/format";
 import { STANDARD, cloneSettings, settingsDifferences } from "@/lib/settings";
 import { DEFAULT_HISTORY, historyApiPath, historySearch, isFiltered, parseHistory } from "@/lib/history";
 
@@ -57,6 +57,14 @@ describe("the match history's address", () => {
     expect(isFiltered({ ...DEFAULT_HISTORY, sort: "oldest", page: 3 })).toBe(false);
     expect(isFiltered({ ...DEFAULT_HISTORY, type: "ranked" })).toBe(true);
     expect(isFiltered({ ...DEFAULT_HISTORY, dates: "custom" })).toBe(true);
+  });
+});
+
+describe("formatLastPlayed", () => {
+  it("words the day as the history does, in small letters", () => {
+    expect(formatLastPlayed("2026-11-24T22:41:05", "2026-11-24")).toBe("today at 10:41 PM");
+    expect(formatLastPlayed("2026-11-23T00:05:00", "2026-11-24")).toBe("yesterday at 12:05 AM");
+    expect(formatLastPlayed("2026-11-22T12:00:00", "2026-11-24")).toBe("Nov 22, 12:00 PM");
   });
 });
 

@@ -34,6 +34,7 @@ async def user_stats(
     is whether someone played: the totals, the streak and the last game."""
     target = await get_target(session, username)
     ranked, played = stats.ranked_games(target.id), stats.all_games(target.id)
+    today = today_in(target.timezone)
     return {
         "user": UserBrief.of(target, sees_names(viewer)).model_dump(),
         "is_self": viewer is not None and viewer.id == target.id,
@@ -42,8 +43,9 @@ async def user_stats(
         "total_games": await stats.games_count(session, played),
         "recent_avg": await stats.recent_average(session, ranked),
         "improvement": await stats.improvement(session, ranked, utcnow()),
-        "streak": await stats.streak(session, played, today_in(target.timezone)),
+        "streak": await stats.streak(session, played, today),
         "last_played": await stats.last_played(session, played),
+        "today": today.isoformat(),
     }
 
 

@@ -40,7 +40,8 @@ export type GameSort = "newest" | "oldest" | "score_desc" | "score_asc";
 
 /** Open to everyone. A signed-out viewer gets `user.display_name` as null.
  *  The scores (`pb`, `games`, `recent_avg`, `improvement`) are for ranked games only;
- *  `total_games`, `streak` and `last_played` count custom games as well. */
+ *  `total_games`, `streak` and `last_played` count custom games as well. `today` is the
+ *  player's own date now, which `last_played` is worded against. */
 export type Stats = {
   user: UserBrief;
   is_self: boolean;
@@ -51,6 +52,7 @@ export type Stats = {
   improvement: number | null;
   streak: number;
   last_played: string | null;
+  today: string;
 };
 
 /** One score on the profile's "Score range" chart. `games` of the recent games ended on it and

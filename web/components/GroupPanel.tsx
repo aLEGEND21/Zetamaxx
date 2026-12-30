@@ -20,7 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DotsIcon, FlameIcon } from "@/components/ui/icons";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { formatAgo, formatLocalDateTime, viewerLocal } from "@/lib/format";
+import { formatAgo, formatLastPlayed, viewerLocal } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { inviteLink, rankMembers, type Board, type RankedMember } from "@/lib/groups";
 import type { GroupDetail, GroupSeries, RangeKey } from "@/lib/types";
@@ -129,7 +129,7 @@ function MemberRow({
       {/* The link's ::after covers the line, so a click anywhere on it opens the profile. */}
       <Link
         href={`/u/${user.username}`}
-        title={last ? `Last played ${formatLocalDateTime(viewerLocal(last))}` : undefined}
+        title={last ? `Last played ${formatLastPlayed(viewerLocal(last), viewerLocal(new Date(now).toISOString()).slice(0, 10))}` : undefined}
         className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
       >
         <span className="flex items-baseline gap-2 text-sm font-medium">

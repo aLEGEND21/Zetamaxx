@@ -53,6 +53,11 @@ export function formatGameTime(localDateTime: string, today: string): string {
   return `${formatLocalDate(date, date.slice(0, 4) !== today.slice(0, 4))}, ${time}`;
 }
 
+/** The same after the words "last played", so in small letters: "today at 10:41 PM". */
+export function formatLastPlayed(localDateTime: string, today: string): string {
+  return formatGameTime(localDateTime, today).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
+}
+
 export function formatScore(value: number | null | undefined, digits = 0): string {
   return value == null ? "–" : value.toFixed(digits);
 }

@@ -191,7 +191,8 @@ the end comes back as the last one). The feeds (friends, groups) use cursors and
   stay under the pointer. A short last page draws the card in; that is intended.
 - Days are the player's own, never the viewer's: the dates filter on the stored `local_date`,
   "Last 7 days" counts back from today where the player lives (`days` on the API), and the API's
-  `today` decides which games read "Today at …" and "Yesterday at …".
+  `today` decides which games read "Today at …" and "Yesterday at …". "Last played" in a
+  profile's header is worded the same way, against the `today` that comes with the stats.
 - A custom game's line says what was custom about it in a small chip after the time (under it on
   a phone): "Custom", then only the settings that differ from the standard ones
   (`settingsDifferences` in `web/lib/settings.ts`). The time stays alone, so the column reads as

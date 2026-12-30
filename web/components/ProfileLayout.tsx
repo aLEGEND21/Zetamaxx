@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { tabsListClass, tabsTriggerClass } from "@/components/ui/tabs";
 import { displayName } from "@/components/UserLink";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { formatLocalDateTime } from "@/lib/format";
+import { formatLastPlayed } from "@/lib/format";
 import { useMe } from "@/lib/hooks";
 import type { Stats } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -125,7 +125,7 @@ export function ProfileHeader() {
               {stats.last_played && (
                 <>
                   <span className="max-sm:hidden"> · </span>
-                  <span className="block truncate sm:inline">last played {formatLocalDateTime(stats.last_played)}</span>
+                  <span className="block truncate sm:inline">last played {formatLastPlayed(stats.last_played, stats.today)}</span>
                 </>
               )}
             </p>

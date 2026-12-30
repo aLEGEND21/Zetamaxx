@@ -240,13 +240,15 @@ async def test_streak_uses_the_owners_today_not_the_servers(client, make_user, c
         await add_game(alice, 10, utc(2026, 11, day, 20))  # 3 PM Eastern each day
     clock.move_to(utc(2026, 11, 25, 4, 30))
     await add_game(alice, 10, utc(2026, 11, 25, 4, 29))  # 11:29 PM Eastern, Nov 24
-    assert (await get_stats(client, alice))["streak"] == 3
+    body = await get_stats(client, alice)
+    assert (body["streak"], body["today"]) == (3, "2026-11-24")
 
     # A Tokyo player with games on the same UTC instants has different days.
     kenji = await make_user("kenji", timezone="Asia/Tokyo")
     for day in (22, 23, 24):
         await add_game(kenji, 10, utc(2026, 11, day, 20))  # 5 AM the next day in Tokyo: Nov 23, 24, 25
-    assert (await get_stats(client, kenji))["streak"] == 3
+    body = await get_stats(client, kenji)
+    assert (body["streak"], body["today"]) == (3, "2026-11-25")
 
 
 async def test_changing_timezone_does_not_change_a_past_streak(client, make_user, clock):

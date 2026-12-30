@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserLink, displayName } from "@/components/UserLink";
 import { api, errorMessage } from "@/lib/api";
-import { formatAgo, formatLocalDateTime, formatWhen, viewerLocal } from "@/lib/format";
+import { formatAgo, formatLastPlayed, formatLocalDateTime, formatWhen, viewerLocal } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { rankPlayers, type RankedPlayer } from "@/lib/friends";
 import type { PlayerSearch } from "@/lib/types";
@@ -263,7 +263,7 @@ function PlayerRow({
       {/* The link's ::after covers the line, so a click anywhere on it opens the profile. */}
       <Link
         href={`/u/${user.username}`}
-        title={last ? `Last played ${formatLocalDateTime(viewerLocal(last))}` : undefined}
+        title={last ? `Last played ${formatLastPlayed(viewerLocal(last), viewerLocal(new Date(now).toISOString()).slice(0, 10))}` : undefined}
         // The ring goes round the cover too, so focus marks the same shape as hover does.
         className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
       >
